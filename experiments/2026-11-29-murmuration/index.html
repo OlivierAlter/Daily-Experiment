@@ -1,0 +1,163 @@
+<title>Murmuration</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&display=swap">
+<style>
+/* Layout: nothing but a sky. A title and one line sit in the lower left corner.
+   Light theme is dusk with a low sun; dark theme is the blue hour with a thin moon. */
+:root{
+  --sky-a:#56658f; --sky-b:#c98f8a; --sky-c:#f0b98c; --sky-d:#f7dcae; --bird:#1b1820; --orb:#fff3d6; --ink:#2a1f1d; --muted:#5b4640; --night:0;
+  --display:"DM Serif Display",Georgia,"Times New Roman",serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --sky-a:#04060f; --sky-b:#0d1838; --sky-c:#22295a; --sky-d:#4a3f6e; --bird:#efe9da; --orb:#f4f1e6; --ink:#efe9da; --muted:#b3acc4; --night:1; color-scheme:dark } }
+:root[data-theme="dark"]{
+  --sky-a:#04060f; --sky-b:#0d1838; --sky-c:#22295a; --sky-d:#4a3f6e; --bird:#efe9da; --orb:#f4f1e6; --ink:#efe9da; --muted:#b3acc4; --night:1; color-scheme:dark }
+html,body{height:100%}
+body{background:var(--sky-c);color:var(--ink);font-family:var(--display);font-size:15px;line-height:1.5;overflow:hidden}
+.sky{position:relative;height:100%;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+.cap{position:absolute;inset:auto 0 0 0;padding-block:0 18px;pointer-events:none;
+  padding-left:max(18px,env(safe-area-inset-left,0px));padding-right:max(18px,env(safe-area-inset-right,0px))}
+h1{font-size:clamp(22px,3.4vw,30px);font-weight:400;margin:0;letter-spacing:.03em;line-height:1.1}
+.cap p{margin:4px 0 0;color:var(--muted);font:14px/1.5 Georgia,serif;max-width:34ch}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+</style>
+
+<div class="sky" id="sky">
+  <canvas id="c" aria-label="A flock of starlings at dusk. From time to time they settle into the words of a short poem, then lift off again."></canvas>
+  <div class="cap">
+    <h1>Murmuration</h1>
+    <p>They are writing something. Touch the sky to startle them.</p>
+  </div>
+  <p class="sr" id="said" aria-live="polite"></p>
+</div>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const canvas = $('c'), ctx = canvas.getContext('2d');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const TAU = Math.PI * 2, rand = Math.random;
+const POEM = ['evening comes', 'as a thousand', 'small decisions', 'none of us knows', 'the shape we make', 'stay close', 'turn when I turn', 'that is all'];
+const FONT = '"DM Serif Display", Georgia, "Times New Roman", serif';
+
+let W = 0, H = 0, dpr = 1, S = 1, N = 0, css = {}, skyGrad = null;
+let px, py, vx, vy, tx, ty, has, ph, sz, hd, nextIx, cellHead, cols = 0, rows = 0, cell = 30;
+let phase = 'fly', phaseT = 0, phaseDur = 3.2, line = -1, t = 0;
+const hawk = { x: 0, y: 0, on: 0, last: -9 };
+
+function readTheme(){ const cs = getComputedStyle(document.documentElement), g = k => cs.getPropertyValue(k).trim();
+  css = { a: g('--sky-a'), b: g('--sky-b'), c: g('--sky-c'), d: g('--sky-d'), bird: g('--bird'), orb: g('--orb'), night: +g('--night') || 0 }; sky(); }
+function sky(){ if (!H) return; skyGrad = ctx.createLinearGradient(0, 0, 0, H * dpr);
+  skyGrad.addColorStop(0, css.a); skyGrad.addColorStop(.48, css.b); skyGrad.addColorStop(.78, css.c); skyGrad.addColorStop(1, css.d); }
+
+function seed(){
+  N = Math.round(clampN(W * H / 330)); const f = n => new Float32Array(n);
+  px = f(N); py = f(N); vx = f(N); vy = f(N); tx = f(N); ty = f(N); ph = f(N); sz = f(N); hd = f(N); has = new Uint8Array(N); nextIx = new Int32Array(N);
+  for (let i = 0; i < N; i++){ const a = rand() * TAU, r = Math.sqrt(rand()) * Math.min(W, H) * .22; px[i] = W * .62 + Math.cos(a) * r * 1.5; py[i] = H * .36 + Math.sin(a) * r * .8;
+    const d = rand() * TAU; vx[i] = Math.cos(d) * 130 * S; vy[i] = Math.sin(d) * 130 * S; ph[i] = rand() * TAU; sz[i] = .7 + rand() * .65; hd[i] = d; }
+}
+const clampN = n => Math.max(700, Math.min(2800, n));
+function layout(){
+  const r = $('sky').getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); if (r.width === W && r.height === H && d === dpr) return;
+  const first = !W, kx = W ? r.width / W : 1, ky = H ? r.height / H : 1; W = r.width; H = r.height; dpr = d;
+  canvas.width = Math.max(2, Math.round(W * dpr)); canvas.height = Math.max(2, Math.round(H * dpr));
+  S = Math.max(.62, Math.min(1.35, Math.min(W, H) / 720)); cell = 34 * S; cols = Math.ceil(W / cell) + 4; rows = Math.ceil(H / cell) + 4; cellHead = new Int32Array(cols * rows);
+  if (first || Math.abs(clampN(W * H / 330) - N) > 300) seed(); else for (let i = 0; i < N; i++){ px[i] *= kx; py[i] *= ky; }
+  sky(); if (phase === 'write') write(line);
+}
+
+/* the words: draw the line off screen, sample its ink, and hand each sample to a bird as a perch */
+const off = document.createElement('canvas'), octx = off.getContext('2d', { willReadFrequently: true });
+function write(ix){
+  const text = POEM[ix], maxW = W * .86; off.width = Math.ceil(W); off.height = Math.ceil(H);
+  const fit = rowsT => { let fs = Math.min(H * .2, 200); octx.font = `${fs}px ${FONT}`; const w = Math.max(...rowsT.map(s => octx.measureText(s).width)); return Math.min(fs, fs * maxW / w); };
+  let lines = [text], fs = fit(lines);
+  if (fs < H * .085 && text.includes(' ')){ const words = text.split(' '); let best = null;
+    for (let k = 1; k < words.length; k++){ const two = [words.slice(0, k).join(' '), words.slice(k).join(' ')], f = Math.min(fit(two), H * .15); if (!best || f > best.f) best = { two, f }; }
+    lines = best.two; fs = best.f; }
+  octx.clearRect(0, 0, off.width, off.height); octx.font = `${fs}px ${FONT}`; octx.textAlign = 'center'; octx.textBaseline = 'middle'; octx.fillStyle = '#000';
+  const lh = fs * 1.08, y0 = H * .43 - (lines.length - 1) * lh / 2; lines.forEach((s, k) => octx.fillText(s, W / 2, y0 + k * lh));
+  const data = octx.getImageData(0, 0, off.width, off.height).data; let area = 0;
+  for (let i = 3; i < data.length; i += 4) if (data[i] > 128) area++;
+  const want = N * .8, step = Math.max(1.6, Math.sqrt(area / want)), pts = [];
+  for (let y = step / 2; y < off.height; y += step) for (let x = step / 2; x < off.width; x += step){
+    const jx = x + (rand() - .5) * step * .7, jy = y + (rand() - .5) * step * .7; if (data[((jy | 0) * off.width + (jx | 0)) * 4 + 3] > 128) pts.push(jx, jy); }
+  has.fill(0); const order = Array.from({ length: N }, (_, i) => i); for (let i = N - 1; i > 0; i--){ const j = rand() * (i + 1) | 0; [order[i], order[j]] = [order[j], order[i]]; }
+  const m = Math.min(N, pts.length / 2); for (let k = 0; k < m; k++){ const i = order[k]; tx[i] = pts[k * 2]; ty[i] = pts[k * 2 + 1]; has[i] = 1; }
+  $('said').textContent = text;
+}
+function lift(fromX, fromY, power){
+  for (let i = 0; i < N; i++){ if (!has[i]) continue; const dx = px[i] - fromX, dy = py[i] - fromY, d = Math.hypot(dx, dy) + 1, k = power * (140 + rand() * 120) * S;
+    vx[i] = dx / d * k + (rand() - .5) * 90 * S; vy[i] = dy / d * k - (60 + rand() * 80) * S; }
+  has.fill(0); phase = 'fly'; phaseT = 0; phaseDur = 7 + rand() * 3;
+}
+
+function step(dt){
+  t += dt; phaseT += dt;
+  if (phaseT > phaseDur){ if (phase === 'fly'){ line = (line + 1) % POEM.length; write(line); phase = 'write'; phaseT = 0; phaseDur = reduce ? 9 : 7.2; } else lift(W / 2, H * .62, .7); }
+  /* a roost point wanders; the flock leans toward it, which keeps the cloud on screen and folding over itself */
+  const ax = W * .5 + Math.cos(t * .21) * W * .3 + Math.cos(t * .57 + 1) * W * .08, ay = H * .4 + Math.sin(t * .29) * H * .2 + Math.sin(t * .71) * H * .06;
+  cellHead.fill(-1);
+  for (let i = 0; i < N; i++){ const cx = Math.min(cols - 1, Math.max(0, (px[i] / cell | 0) + 2)), cy = Math.min(rows - 1, Math.max(0, (py[i] / cell | 0) + 2)), c = cy * cols + cx; nextIx[i] = cellHead[c]; cellHead[c] = i; }
+  const vmin = 95 * S, vmax = 215 * S, sep = 17 * S, r2 = cell * cell, hawkOn = hawk.on || t - hawk.last < .9, hr = 150 * S;
+  for (let i = 0; i < N; i++){
+    let x = px[i], y = py[i], u = vx[i], v = vy[i];
+    if (has[i]){
+      const dx = tx[i] - x, dy = ty[i] - y, d = Math.hypot(dx, dy);
+      if (d < 1.2){ u *= .5; v *= .5; x += dx * .3; y += dy * .3; }
+      else { const sp = Math.min(vmax * 1.5, d * 3.4 + 12), k = Math.min(1, dt * 4.5); u += (dx / d * sp - u) * k; v += (dy / d * sp - v) * k; }
+    } else {
+      let n = 0, su = 0, sv = 0, sx = 0, sy = 0, rx = 0, ry = 0; const cx = (x / cell | 0) + 2, cy = (y / cell | 0) + 2;
+      scan: for (let oy = -1; oy <= 1; oy++){ const yy = cy + oy; if (yy < 0 || yy >= rows) continue;
+        for (let ox = -1; ox <= 1; ox++){ const xx = cx + ox; if (xx < 0 || xx >= cols) continue;
+          for (let j = cellHead[yy * cols + xx]; j !== -1; j = nextIx[j]){ if (j === i || has[j]) continue; const dx = px[j] - x, dy = py[j] - y, d2 = dx * dx + dy * dy; if (d2 > r2) continue;
+            su += vx[j]; sv += vy[j]; sx += dx; sy += dy; if (d2 < sep * sep){ const d = Math.sqrt(d2) + .01; rx -= dx / d * (sep - d); ry -= dy / d * (sep - d); } if (++n >= 8) break scan; } } }
+      let fx = 0, fy = 0;
+      if (n){ fx += (su / n - u) * 2.3 + sx / n * .32 + rx * 46; fy += (sv / n - v) * 2.3 + sy / n * .32 + ry * 46; }
+      const gx = ax - x, gy = ay - y, gd = Math.hypot(gx, gy) + 1, pull = .55 + gd / (Math.min(W, H) * .5); fx += gx / gd * 105 * S * pull; fy += gy / gd * 105 * S * pull;
+      fx += Math.cos(ph[i] + t * 1.7) * 28 * S; fy += Math.sin(ph[i] * 1.3 + t * 1.3) * 28 * S;
+      u += fx * dt; v += fy * dt;
+      const sp = Math.hypot(u, v) + .001, cl = sp < vmin ? vmin : sp > vmax ? vmax : sp; u = u / sp * cl; v = v / sp * cl;
+    }
+    if (hawkOn){ const dx = x - hawk.x, dy = y - hawk.y, d = Math.hypot(dx, dy) + .01; if (d < hr){ const k = (1 - d / hr) * 2600 * S * dt; u += dx / d * k; v += dy / d * k; } }
+    x += u * dt; y += v * dt; px[i] = x; py[i] = y; vx[i] = u; vy[i] = v;
+    const sp = Math.hypot(u, v), want = sp > 14 ? Math.atan2(v, u) : -Math.PI / 2 + Math.sin(ph[i] * 7) * .5; let dh = ((want - hd[i] + Math.PI) % TAU + TAU) % TAU - Math.PI; hd[i] += dh * Math.min(1, dt * (sp > 14 ? 14 : 3));
+  }
+}
+
+function paint(){
+  const w = canvas.width, h = canvas.height; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = skyGrad; ctx.fillRect(0, 0, w, h);
+  /* the low sun, or the thin moon */
+  const ox = w * .2, oy = h * (css.night ? .2 : .74), or = Math.min(w, h) * (css.night ? .028 : .05), g = ctx.createRadialGradient(ox, oy, 0, ox, oy, or * 9);
+  g.addColorStop(0, css.night ? 'rgba(220,225,255,.16)' : 'rgba(255,236,196,.6)'); g.addColorStop(1, 'rgba(255,236,196,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = css.orb; ctx.save(); ctx.beginPath(); ctx.arc(ox, oy, or, 0, TAU);
+  if (css.night){ ctx.clip(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.arc(ox + or * .5, oy - or * .2, or * .98, 0, TAU); ctx.fill('evenodd'); } else ctx.fill();
+  ctx.restore();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.strokeStyle = css.bird; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  /* birds as tiny chevrons, in three depths */
+  for (let b = 0; b < 3; b++){ ctx.beginPath(); const lo = .7 + b * .22, hi = lo + .22;
+    for (let i = 0; i < N; i++){ const s = sz[i]; if (s < lo || s >= hi) continue; const th = hd[i], perched = has[i] && Math.abs(vx[i]) + Math.abs(vy[i]) < 20;
+      const L = (perched ? 3.3 : 4.6) * s * S, a = 2.25 + (perched ? .28 * Math.sin(ph[i] + t * 5) : .5 * Math.sin(ph[i] + t * 17)), x = px[i], y = py[i];
+      ctx.moveTo(x + Math.cos(th + a) * L, y + Math.sin(th + a) * L); ctx.lineTo(x, y); ctx.lineTo(x + Math.cos(th - a) * L, y + Math.sin(th - a) * L); }
+    ctx.globalAlpha = .5 + b * .22; ctx.lineWidth = (1 + b * .3) * S; ctx.stroke(); }
+  ctx.globalAlpha = 1;
+}
+
+const at = e => { const r = canvas.getBoundingClientRect(); hawk.x = e.clientX - r.left; hawk.y = e.clientY - r.top; hawk.last = t; };
+canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); at(e); hawk.on = 1; if (phase === 'write') lift(hawk.x, hawk.y, 1.25); });
+canvas.addEventListener('pointermove', e => { if (hawk.on || e.pointerType === 'mouse') at(e); });
+const up = () => { hawk.on = 0; }; canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+
+let lastTs = null;
+function frame(ts){ const dt = lastTs === null ? .016 : Math.min(.034, (ts - lastTs) / 1000); lastTs = ts; step(reduce ? dt * .6 : dt); paint(); requestAnimationFrame(frame); }
+
+readTheme(); layout();
+new ResizeObserver(layout).observe($('sky'));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readTheme);
+new MutationObserver(readTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+if (document.fonts && document.fonts.load) document.fonts.load('40px "DM Serif Display"').catch(() => {});
+window.__mur = () => ({ N, phase, line, perched: has.reduce((a, b) => a + b, 0) });
+requestAnimationFrame(frame);
+})();
+</script>
