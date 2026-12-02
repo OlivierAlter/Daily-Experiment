@@ -1,0 +1,395 @@
+<title>Cadavre Exquis</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime&family=Fraunces:ital,opsz,wght@1,9..144,500&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#d9d1c0; --paper:#fbf7ed; --edge:rgba(40,30,10,.16); --ink:#1d1b18; --mute:#6a6254;
+  --pencil:#4c4740; --c1:#d8442f; --c2:#2f5fb3; --c3:#e6ac1f; --c4:#3d8f6a; --c5:#e2779a;
+  --shadow:rgba(50,35,10,.3);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0d0f14; --paper:#1b202c; --edge:rgba(255,255,255,.13); --ink:#f1ecdf; --mute:#9895a0;
+    --pencil:#c9c4b8; --c1:#ff6b57; --c2:#6ea2ff; --c3:#ffd24a; --c4:#5fd3a0; --c5:#ff9fbd;
+    --shadow:rgba(0,0,0,.6);
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0d0f14; --paper:#1b202c; --edge:rgba(255,255,255,.13); --ink:#f1ecdf; --mute:#9895a0;
+  --pencil:#c9c4b8; --c1:#ff6b57; --c2:#6ea2ff; --c3:#ffd24a; --c4:#5fd3a0; --c5:#ff9fbd;
+  --shadow:rgba(0,0,0,.6);
+}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;
+  font-family:"Space Grotesk",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+#stage{position:fixed;inset:0;perspective:1700px;overflow:hidden;touch-action:none}
+#sheet{position:absolute;left:0;top:0;width:600px;height:1260px;transform-origin:0 0;
+  transform-style:preserve-3d;will-change:transform;transition:opacity .6s}
+.p{position:absolute;left:0;width:600px;height:420px;background:var(--paper);
+  transform-style:preserve-3d;box-shadow:0 0 0 1px var(--edge)}
+#p3{top:840px}
+.up{top:-420px;transform-origin:50% 100%}
+.p>canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.p>.veil{position:absolute;inset:0;opacity:0;transition:opacity .45s;pointer-events:none;
+  background:repeating-linear-gradient(135deg,var(--edge) 0 1px,transparent 1px 11px),var(--paper)}
+.p.veiled>.veil{opacity:1}
+.p>.shade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none}
+.p.mine>canvas{cursor:crosshair}
+
+#label{position:fixed;left:0;right:0;bottom:0;text-align:center;pointer-events:none;background:var(--bg);
+  padding:14px max(18px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
+#label>*{pointer-events:auto}
+h1{font-size:13px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;margin:0 0 6px}
+#say{margin:0 auto;max-width:34ch;min-height:3.9em;font-size:15px;line-height:1.3;color:var(--ink);
+  display:flex;flex-direction:column;justify-content:center}
+#say .a{font-family:"Fraunces",Georgia,serif;font-style:italic;font-size:19px}
+#say .b{font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:13px;color:var(--c1);margin:2px 0}
+#say .c{font-family:"Courier Prime",ui-monospace,monospace;font-size:16px}
+#say span{opacity:0;transition:opacity .7s;display:block}
+#say span.on{opacity:1}
+#by{margin:4px 0 10px;font-size:12px;color:var(--mute)}
+#acts{display:flex;gap:20px;justify-content:center;min-height:30px}
+button{font:inherit;font-size:14px;font-weight:700;color:var(--ink);background:none;border:0;
+  border-bottom:2px solid var(--ink);padding:4px 0;cursor:pointer;border-radius:0}
+button:hover{color:var(--c1);border-color:var(--c1)}
+button:focus-visible{outline:2px solid var(--c2);outline-offset:4px}
+button[hidden]{display:none}
+@media (min-width:860px){
+  #label{right:auto;width:270px;text-align:left;left:max(28px,env(safe-area-inset-left));bottom:28px;background:none;padding:0}
+  #say{margin:0;min-height:4.4em}
+  #acts{justify-content:flex-start}
+}
+</style>
+
+<div id="stage">
+  <div id="sheet">
+    <div class="p" id="p3"><canvas></canvas><div class="veil"></div><div class="shade"></div>
+      <div class="p up" id="p2"><canvas></canvas><div class="veil"></div><div class="shade"></div>
+        <div class="p up" id="p1"><canvas></canvas><div class="veil"></div><div class="shade"></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="label">
+  <h1>Cadavre Exquis</h1>
+  <p id="say" aria-live="polite"></p>
+  <p id="by">Three hands, one sheet. Each sees only the marks at the fold.</p>
+  <div id="acts">
+    <button id="turn">Take a turn</button>
+    <button id="again">Another sheet</button>
+    <button id="fold" hidden>Fold</button>
+    <button id="wipe" hidden>Wipe</button>
+  </div>
+</div>
+
+<script>
+(() => {
+const W = 600, H = 420, TAU = Math.PI * 2, DP = 2;
+const $ = id => document.getElementById(id);
+let seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
+const R = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const r = (a, b) => a + (b - a) * R();
+const pick = a => a[R() * a.length | 0];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = R() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+/* ---------- geometry ---------- */
+const el = (cx, cy, rx, ry, rot = 0, n = 36) => { const p = []; const c = Math.cos(rot), s = Math.sin(rot);
+  for (let i = 0; i < n; i++) { const a = i / n * TAU, x = Math.cos(a) * rx, y = Math.sin(a) * ry; p.push([cx + x * c - y * s, cy + x * s + y * c]); } return p; };
+const cv = (...P) => { const o = [];
+  for (let i = 0; i < P.length - 1; i++) { const a = P[i - 1] || P[i], b = P[i], c = P[i + 1], d = P[i + 2] || c;
+    for (let j = 0; j < 12; j++) { const t = j / 12, t2 = t * t, t3 = t2 * t, f = k =>
+      .5 * (2 * b[k] + (-a[k] + c[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t2 + (-a[k] + 3 * b[k] - 3 * c[k] + d[k]) * t3);
+      o.push([f(0), f(1)]); } }
+  o.push(P[P.length - 1]); return o; };
+const rc = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+const taper = (line, w0, w1) => { const L = [], Rr = [], n = line.length;
+  for (let i = 0; i < n; i++) { const a = line[Math.max(0, i - 1)], b = line[Math.min(n - 1, i + 1)];
+    let dx = b[0] - a[0], dy = b[1] - a[1]; const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d;
+    const w = w0 + (w1 - w0) * i / (n - 1); L.push([line[i][0] - dy * w, line[i][1] + dx * w]); Rr.push([line[i][0] + dy * w, line[i][1] - dx * w]); }
+  return L.concat(Rr.reverse()); };
+const C = pts => ({ pts, closed: true, fill: 1 });        // closed, fillable
+const F = pts => ({ pts, closed: false, fill: 1 });       // open outline, fillable (touches a fold)
+const O = pts => ({ pts, closed: false });                // a line
+const D = pts => ({ pts, closed: true, fill: 'dark' });   // solid accent
+const nk = (t, x0, x1, y) => F([[t[0], 0], [x0, y], [x1, y], [t[1], 0]]);
+const ws = (b, x0, x1, y) => F([[b[0], H], [x0, y], [x1, y], [b[1], H]]);
+const waist = () => { const c = 300 + r(-35, 35), w = r(45, 85); return [c - w, c + w]; };
+
+/* ---------- what the hands know how to draw ---------- */
+const HEADS = [
+  () => { const c = 300 + r(-40, 40), n = r(18, 34), rr = r(105, 128), cy = 190, ry = rr * r(.9, 1.12);
+    return { b: [c - n, c + n], p: [F([[c - n, H], [c - n, cy + 60], [c + n, cy + 60], [c + n, H]]), C(el(c, cy, rr, ry)),
+      C(el(c - rr * .4, cy - 20, r(14, 30), r(14, 30))), D(el(c - rr * .4, cy - 20, 6, 6)),
+      C(el(c + rr * .4, cy - 30, r(10, 22), r(18, 34))), D(el(c + rr * .4, cy - 30, 5, 5)),
+      O(cv([c - 50, cy + 50], [c, cy + r(40, 85)], [c + 55, cy + 45])), O(cv([c, cy - 10], [c - 14, cy + 22], [c + 6, cy + 26]))] }; },
+  () => { const c = 300 + r(-30, 30), n = r(16, 28), s = R() < .5 ? -1 : 1;
+    const p = [F([[c - n, H], [c - 38, 215], [c + 38, 215], [c + n, H]]), C([[c + 60 * s, 140], [c + 235 * s, 182], [c + 60 * s, 208]]),
+      C(el(c, 165, 84, 72)), C(el(c + 22 * s, 152, 17, 17)), D(el(c + 26 * s, 152, 6, 6))];
+    for (let i = 0; i < 4; i++) p.push(O(cv([c - 20 * s + i * 8 * s, 100], [c - 40 * s + i * 14 * s, 60 - i * 6], [c - 70 * s + i * 30 * s, 36 + i * 4])));
+    return { b: [c - n, c + n], p }; },
+  () => { const c = 300 + r(-40, 40), n = r(24, 36);
+    const p = [F([[c - n, H], [c - n, 262], [c + n, 262], [c + n, H]]), C(el(c, 160, 104, 110)),
+      O([[c - 42, 190], [c - 21, 140], [c, 190], [c + 21, 140], [c + 42, 190]]), O([[c - 42, 190], [c - 16, 268]]), O([[c + 42, 190], [c + 16, 268]])];
+    for (let i = 0; i < 4; i++) p.push(O([[c - n, 300 + i * 30], [c + n, 310 + i * 30]]));
+    for (let i = 0; i < 7; i++) { const a = Math.PI + i / 6 * Math.PI; p.push(O([[c + Math.cos(a) * 125, 160 + Math.sin(a) * 130], [c + Math.cos(a) * 160, 160 + Math.sin(a) * 165]])); }
+    return { b: [c - n, c + n], p }; },
+  () => { const c = 300 + r(-35, 35), n = r(20, 40);
+    return { b: [c - n, c + n], p: [F([[c - n, H], [c - n, 300], [c + n, 300], [c + n, H]]), C(rc(c + 40, 60, c + 70, 130)),
+      C(rc(c - 92, 150, c + 92, 302)), C([[c - 118, 152], [c, 52], [c + 118, 152]]),
+      C(rc(c - 66, 180, c - 22, 226)), O([[c - 44, 180], [c - 44, 226]]), O([[c - 66, 203], [c - 22, 203]]),
+      D(rc(c + 20, 215, c + 62, 302)), C(el(c + 40, 190, 13, 13)),
+      O(cv([c + 55, 55], [c + 80, 30], [c + 50, 10], [c + 95, -12]))] }; },
+  () => { const c = 300 + r(-30, 30), n = r(16, 30), dx = r(-45, 45);
+    const up = cv([c - 152, 180], [c, 92], [c + 152, 180]), dn = cv([c + 152, 180], [c, 266], [c - 152, 180]);
+    const p = [F([[c - n, H], [c - n * .6, 250], [c + n * .6, 250], [c + n, H]]), C(up.concat(dn.slice(1, -1))),
+      C(el(c + dx, 180, 54, 54)), D(el(c + dx, 180, 23, 23))];
+    for (let i = 1; i < 8; i++) { const q = up[i * 3]; p.push(O([[q[0], q[1] - 6], [q[0] + (q[0] - c) * .18, q[1] - r(26, 44)]])); }
+    return { b: [c - n, c + n], p }; },
+  () => { const c = 300 + r(-40, 40), n = r(20, 34), s = R() < .5 ? -1 : 1;
+    const p = [F([[c - n, H], [c - n, 285], [c + n, 285], [c + n, H]]), C([[c - 70, 170], [c - 135, 215], [c - 62, 235]]), C([[c + 70, 170], [c + 135, 215], [c + 62, 235]]),
+      C(el(c, 185, 76, 128)), C(el(c + 26 * s, 120, 15, 15)), D(el(c + 28 * s, 120, 6, 6)),
+      O(cv([c - 22, 64], [c, 78], [c + 22, 64])), O(cv([c - 60, 190], [c - 30, 215], [c - 62, 245])), O(cv([c + 60, 190], [c + 30, 215], [c + 62, 245]))];
+    for (let i = 0; i < 3; i++) p.push(C(el(c + r(-50, 50), 40 - i * 14 + r(-5, 5), 5 + i * 3, 5 + i * 3)));
+    return { b: [c - n, c + n], p }; },
+  () => { const c = 300 + r(-30, 30), n = r(14, 26);
+    const cloud = []; for (let i = 0; i < 60; i++) { const a = i / 60 * TAU, k = 1 + .17 * Math.cos(a * 7 + 1); cloud.push([c + Math.cos(a) * 165 * k, 170 + Math.sin(a) * 82 * k]); }
+    const p = [F([[c - n, H], [c - n, 230], [c + n, 230], [c + n, H]]), C(el(c + 105, 95, 52, 52))];
+    for (let i = 0; i < 6; i++) { const a = -2.2 + i * .62; p.push(O([[c + 105 + Math.cos(a) * 62, 95 + Math.sin(a) * 62], [c + 105 + Math.cos(a) * 88, 95 + Math.sin(a) * 88]])); }
+    p.push(C(cloud), C(el(c - 50, 160, 12, 12)), D(el(c - 50, 162, 5, 5)), C(el(c + 20, 160, 12, 12)), D(el(c + 20, 162, 5, 5)), O(cv([c - 40, 205], [c - 15, 195], [c + 10, 205])));
+    for (let i = 0; i < 8; i++) { const x = c - 160 + i * 44 + r(-8, 8); if (Math.abs(x - c) < n + 16) continue; const y = 275 + r(0, 50); p.push(O([[x, y], [x - 12, y + 34]])); }
+    return { b: [c - n, c + n], p }; },
+];
+
+const TORSOS = [
+  t => { const b = waist(), p = [nk(t, 285, 315, 48)];
+    const dome = []; for (let i = 0; i <= 24; i++) { const a = Math.PI + i / 24 * Math.PI; dome.push([300 + Math.cos(a) * 135, 180 + Math.sin(a) * 132]); }
+    p.push(C(dome.concat([[435, 332], [165, 332]])));
+    for (let i = 1; i < 8; i++) { const x = 165 + i * 33.75, a = Math.acos((x - 300) / 135); p.push(O([[x, 180 - Math.sin(a) * 132], [x, 332]])); }
+    p.push(O([[240, 262], [360, 262]]), C(el(300, 240, 30, 21)), C([[326, 232], [352, 240], [326, 246]]), D(el(314, 234, 4, 4)),
+      C(rc(150, 332, 450, 354)), ws(b, b[0], b[1], 354));
+    return { b, p }; },
+  t => { const b = waist(), s = R() < .5 ? -1 : 1, p = [nk(t, 280, 320, 60),
+      O([[300 - 130 * s, 110], [300 - 200 * s, 200], [300 - 215 * s, 300]]), C(el(300 - 218 * s, 318, 20, 20)),
+      O([[300 + 130 * s, 110], [300 + 215 * s, 60], [300 + 240 * s, 150]]), C(el(300 + 243 * s, 168, 20, 20)),
+      C(rc(170, 60, 430, 350)), O([[170, 157], [430, 157]]), O([[170, 253], [430, 253]]),
+      C(rc(190 + r(0, 20), 172, 410, 240)), D(el(255, 108, 8, 8)), D(el(345, 108, 8, 8)), D(el(300, 206, 9, 9)), D(el(255, 302, 8, 8)), D(el(345, 302, 8, 8)),
+      ws(b, 190, 410, 350)];
+    return { b, p }; },
+  t => { const b = waist(), p = [nk(t, 288, 312, 55), ws(b, 230, 370, 340), C(el(300, 128, 86, 72)), C(el(300, 272, 112, 92)),
+      O(cv([262, 185], [248, 205], [268, 235], [254, 258])), O(cv([338, 185], [352, 205], [332, 235], [346, 258]))];
+    for (let i = 0; i < 4; i++) p.push(O([[291 + i * 6, 58], [288 + i * 8, 335]]));
+    p.push(O([[270, 262], [330, 262]]), D(rc(282, 322, 318, 348)));
+    return { b, p }; },
+  t => { const b = waist(), p = [nk(t, 280, 320, 55), ws(b, 215, 385, 366), C(rc(195, 55, 405, 77)), C(rc(195, 345, 405, 367)),
+      C([[215, 77], [385, 77], [312, 210], [385, 345], [215, 345], [288, 210]]), D([[245, 345], [355, 345], [300, 282]]), D([[262, 100], [338, 100], [300, 165]]),
+      O([[300, 165], [300, 282]]), O([[204, 77], [204, 345]]), O([[396, 77], [396, 345]])];
+    for (let i = 0; i < 9; i++) p.push(D(el(300 + r(-5, 5), 180 + i * 11, 2.5, 2.5)));
+    return { b, p }; },
+  t => { const b = waist(), p = [nk(t, 286, 314, 40), ws(b, 215, 385, 372), C(el(300, 362, 104, 30)), O([[300, 40], [300, 350]])];
+    for (let i = 0; i < 6; i++) { const y = 72 + i * 44, w = 128 - Math.abs(i - 2) * 11;
+      p.push(O(cv([300, y], [300 - w * .7, y - 8], [300 - w, y + 26], [300 - w * .62, y + 44])), O(cv([300, y], [300 + w * .7, y - 8], [300 + w, y + 26], [300 + w * .62, y + 44]))); }
+    const heart = []; for (let i = 0; i < 40; i++) { const a = i / 40 * TAU; heart.push([338 + 2.3 * 16 * Math.pow(Math.sin(a), 3), 158 - 2.3 * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a))]); }
+    p.push(C(heart));
+    return { b, p }; },
+  t => { const b = waist(), s = R() < .5 ? -1 : 1, x = v => 300 + (v - 300) * s, p = [nk(t, 288, 312, 70), ws(b, 225, 375, 322),
+      C([[x(425), 205], [x(520), 118], [x(548), 130], [x(468), 262]]), O(cv([x(170), 150], [x(82), 165], [x(86), 268], [x(178), 282])),
+      C(el(300, 215, 142, 116)), C(el(300, 102, 62, 17)), D(el(300, 80, 10, 10)),
+      O(cv([x(540), 100], [x(525), 70], [x(550), 45], [x(532), 14])), O(cv([x(562), 96], [x(550), 66], [x(574), 44], [x(560), 18]))];
+    for (let i = 0; i < 5; i++) p.push(C(el(300 + r(-95, 95), 215 + r(-70, 70), 9, 9)));
+    return { b, p }; },
+  t => { const b = waist(), p = [nk(t, 268, 332, 55),
+      C([[212, 62], [118, 250], [160, 266], [238, 132]]), C(el(132, 272, 19, 19)), C([[388, 62], [470, 240], [432, 262], [362, 132]]), C(el(458, 266, 19, 19)),
+      C([[210, 55], [390, 55], [442, 362], [158, 362]]), O([[300, 165], [250, 55]]), O([[300, 165], [350, 55]]), O([[300, 165], [300, 362]])];
+    for (let i = 0; i < 4; i++) p.push(D(el(318, 195 + i * 44, 7, 7)));
+    p.push(C(rc(335, 250, 395, 262)), ws(b, 170, 430, 362));
+    return { b, p }; },
+];
+
+const LEGS = [
+  t => { const c = (t[0] + t[1]) / 2, p = [nk(t, c - 34, c + 34, 62)];
+    [-1, 1].forEach(s => { const kx = c + s * 22 + r(20, 60), ky = r(170, 220), fx = c + s * r(30, 60), fy = r(335, 365);
+      p.push(O([[c + s * 20, 62], [kx, ky], [fx, fy]]), C(el(kx, ky, 8, 8)));
+      [-.9, -.2, .5].forEach(a => p.push(O([[fx, fy], [fx + Math.cos(a) * 46 + 8, fy + 22 + Math.sin(a) * 14]]))); p.push(O([[fx, fy], [fx - 22, fy + 16]])); });
+    for (let i = 0; i < 5; i++) p.push(O(cv([c - 30 + i * 13, 62], [c - 36 + i * 15, 88], [c - 26 + i * 13, 104])));
+    return { p }; },
+  t => { const c = (t[0] + t[1]) / 2, w = (t[1] - t[0]) / 2, s = R() < .5 ? -1 : 1, x = v => c + v * s;
+    const l = cv([s > 0 ? t[0] : t[1], 0], [x(-w * 1.15), 120], [x(-12), 250], [x(34), 322]), rt = cv([s > 0 ? t[1] : t[0], 0], [x(w * 1.15), 120], [x(58), 240], [x(64), 318]);
+    const p = [C(cv([x(48), 318], [x(-70), 392], [x(46), 360], [x(150), 400], [x(72), 318])), F(l.concat(rt.reverse()))];
+    for (let j = 0; j < 6; j++) { const y = 26 + j * 40, hw = w * (1 - j * .13); for (let i = -2; i <= 2; i++) { const xx = (j % 2 ? i : i + .5) * 30; if (Math.abs(xx) > hw - 8) continue; const ox = j * j * 1.2;
+      p.push(O(cv([x(xx - 14 + ox), y], [x(xx + ox), y + 14], [x(xx + 14 + ox), y]))); } }
+    for (let j = 0; j < 2; j++) p.push(O(cv(...Array.from({ length: 9 }, (_, i) => [40 + i * 65, 396 + j * 12 + (i % 2 ? -6 : 6)]))));
+    return { p }; },
+  t => { const c = (t[0] + t[1]) / 2, p = [nk(t, c - 150, c + 150, 44), C(rc(c - 175, 44, c + 175, 72)), O([[c - 150, 250], [c + 150, 250]])];
+    [-150, -60, 60, 150].forEach((dx, i) => { const x = c + dx, y1 = i % 3 ? 350 : 385;
+      p.push(C([[x - 11, 72], [x + 11, 72], [x + 5, y1], [x - 5, y1]]), C(el(x, 130, 15, 20)), C(el(x, 300, 12, 16)), D(el(x, y1 + 4, 9, 6))); });
+    p.push(C(el(c + 40, 30, 22, 9)), O(cv([c + 30, 14], [c + 44, 0], [c + 34, -14])));
+    return { p }; },
+  t => { const c = (t[0] + t[1]) / 2, p = [nk(t, c - 26, c + 26, 92)];
+    const br = (x, y, a, l, d) => { const x2 = clamp(x + Math.cos(a) * l, 14, W - 14), y2 = Math.min(H - 8, y + Math.sin(a) * l);
+      p.push(O(cv([x, y], [(x + x2) / 2 + r(-12, 12), (y + y2) / 2 + r(-8, 8)], [x2, y2])));
+      if (d > 0) { br(x2, y2, a + r(.25, .75), l * .72, d - 1); br(x2, y2, a - r(.25, .75), l * .72, d - 1); } else if (R() < .4) p.push(D(el(x2, y2, 3, 3))); };
+    [-.75, -.1, .7].forEach(o => br(c + o * 22, 90, Math.PI / 2 + o * .9 + r(-.1, .1), r(95, 125), 3));
+    return { p }; },
+  t => { const c = (t[0] + t[1]) / 2, p = [C(el(c, 250, 132, 132)), C(el(c, 250, 112, 112)), nk(t, c - 14, c + 14, 80), O([[c, 80], [c, 250]])];
+    const a0 = r(0, 1); for (let i = 0; i < 12; i++) { const a = a0 + i / 12 * TAU; p.push(O([[c + Math.cos(a) * 14, 250 + Math.sin(a) * 14], [c + Math.cos(a) * 110, 250 + Math.sin(a) * 110]])); }
+    p.push(D(el(c, 250, 14, 14)), O([[c, 250], [c + 52, 286]]), D(rc(c + 40, 282, c + 76, 292)), O([[c, 250], [c - 52, 214]]), D(rc(c - 76, 208, c - 40, 218)),
+      O([[c - 220, 390], [c + 220, 390]]));
+    return { p }; },
+  t => { const c = (t[0] + t[1]) / 2, p = [];
+    p.push(F([[t[0], 0], [c - 88, 330], [c - 30, 330], [c, 76], [c + 30, 330], [c + 88, 330], [t[1], 0]]));
+    for (let i = 1; i < 9; i++) { const y = i * 36, k = y / 330, k2 = Math.max(0, (y - 76) / 254);
+      p.push(O([[t[0] + (c - 88 - t[0]) * k, y], [y < 76 ? c : c - 30 * k2, y + 6]]), O([[y < 76 ? c : c + 30 * k2, y + 6], [t[1] + (c + 88 - t[1]) * k, y]])); }
+    p.push(C([[c - 92, 330], [c - 26, 330], [c - 26, 388], [c - 138, 388], [c - 130, 360]]), C([[c + 92, 330], [c + 26, 330], [c + 26, 388], [c + 138, 388], [c + 130, 360]]),
+      D(rc(c - 138, 388, c - 26, 396)), D(rc(c + 26, 388, c + 138, 396)));
+    return { p }; },
+  t => { const c = (t[0] + t[1]) / 2, w = (t[1] - t[0]) / 2, p = [];
+    for (let i = 0; i < 5; i++) { const x0 = c + (i - 2) * w * .42, dir = (i - 2) * r(28, 50) + r(-15, 15), ph = r(0, TAU), line = [];
+      for (let j = 0; j <= 30; j++) { const k = j / 30; line.push([clamp(x0 + dir * k * 2.2 + Math.sin(k * 7 + ph) * 34 * k, 16, W - 16), 30 + k * r(300, 330) * (1 - Math.abs(i - 2) * .06)]); }
+      p.push(C(taper(line, 17, 3))); for (let j = 4; j < 28; j += 4) p.push(C(el(line[j][0], line[j][1], 4.5 - j * .1, 4.5 - j * .1, 0, 12))); }
+    p.unshift(nk(t, c - w * .95, c + w * .95, 56));
+    return { p }; },
+];
+const MOT = [HEADS, TORSOS, LEGS];
+
+const ADJ = ['patient', 'salted', 'upholstered', 'nocturnal', 'borrowed', 'unfinished', 'velvet', 'forgetful', 'municipal', 'left-handed', 'lukewarm', 'ceremonial', 'folded', 'migratory', 'second-hand', 'inflatable'];
+const NOUN = ['lighthouse', 'dentist', 'comet', 'accordion', 'staircase', 'oyster', 'umbrella', 'magistrate', 'moth', 'telephone', 'orchard', 'glove', 'chandelier', 'tide', 'locksmith', 'pear'];
+const VERB = ['will swallow', 'embroiders', 'forgives', 'is teaching', 'has misplaced', 'serenades', 'unbuttons', 'will inherit', 'waters', 'outlives', 'marries', 'postpones', 'is knitting', 'has swallowed', 'undresses', 'winds up'];
+
+/* ---------- the hands (four ways of making a mark) ---------- */
+function rs(pts, closed, step) { const P = closed ? pts.concat([pts[0]]) : pts, o = [P[0]];
+  for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(d / step));
+    for (let j = 1; j <= n; j++) o.push([a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n]); }
+  return o; }
+function wob(pts, amp) { const a = r(0, 9), b = r(0, 9), c = r(0, 9), f = r(.15, .24);
+  return pts.map((p, i) => [p[0] + amp * (Math.sin(i * f + a) + .6 * Math.sin(i * .071 + c)), p[1] + amp * (Math.sin(i * f * 1.13 + b) + .6 * Math.cos(i * .083 + c))]); }
+function dec(pts) { const n = pts.length; if (n <= 13) return pts.map(p => [p[0] + r(-1.5, 1.5), p[1] + r(-1.5, 1.5)]);
+  const o = [], k = n / 11; for (let i = 0; i < 11; i++) { const p = pts[Math.floor(i * k + r(0, k * .5))]; o.push([p[0] + r(-2, 2), p[1] + r(-2, 2)]); } return o; }
+function hat(poly, ang, gap) { const c = Math.cos(ang), s = Math.sin(ang), q = poly.map(p => [p[0] * c + p[1] * s, -p[0] * s + p[1] * c]);
+  let y0 = 1e9, y1 = -1e9; q.forEach(p => { y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }); const L = [];
+  for (let y = y0 + gap * .5; y < y1; y += gap) { const xs = [];
+    for (let i = 0; i < q.length; i++) { const a = q[i], b = q[(i + 1) % q.length]; if ((a[1] <= y) !== (b[1] <= y)) xs.push(a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0])); }
+    xs.sort((a, b) => a - b);
+    for (let i = 0; i + 1 < xs.length; i += 2) { const xa = xs[i] + r(-2.5, 2.5), xb = xs[i + 1] + r(-2.5, 2.5), ya = y + r(-.9, .9), yb = y + r(-.9, .9);
+      L.push([xa * c - ya * s, xa * s + ya * c, xb * c - yb * s, xb * s + yb * c]); } }
+  return L; }
+function prep(prims, style) { const it = []; let ci = R() * 5 | 0; const nextc = () => 'c' + (1 + ci++ % 5);
+  prims.forEach(pr => { const base = rs(pr.pts, pr.closed, 5), fill = pr.fill, len = base.length * 5;
+    if (style === 'ink' || style === 'stitch') { const ink = style === 'ink', col = ink ? 'ink' : 'c1';
+      if (fill === 'dark') it.push({ k: 'fill', pts: base, col, cost: 70 });
+      else it.push({ k: 'line', pts: wob(base, ink ? 1.5 : .8), w: ink ? 2.3 : 3.2, col, dash: ink ? null : [.1, 7.5], cost: len });
+    } else if (style === 'cut') {
+      if (fill) it.push({ k: 'cut', pts: dec(pr.pts), col: fill === 'dark' ? 'ink' : nextc(), cost: 190 });
+      else it.push({ k: 'line', pts: base, w: 6, col: nextc(), butt: 1, cost: len });
+    } else {
+      if (fill) { const col = fill === 'dark' ? 'ink' : nextc(), L = hat(pr.pts, r(0, 3.1), fill === 'dark' ? 3 : r(6, 9));
+        it.push({ k: 'line', pts: wob(base, 1.2), w: 1.4, col, cost: len }, { k: 'hatch', L, col, cost: L.length * 26 + 20 });
+      } else it.push({ k: 'line', pts: wob(base, 1.4), w: 1.5, col: 'pencil', cost: len }, { k: 'line', pts: wob(base, 2.2), w: 1, col: 'pencil', cost: len * .4 });
+    } });
+  return it; }
+
+let col = {};
+function readCols() { const s = getComputedStyle(document.documentElement);
+  ['ink', 'pencil', 'c1', 'c2', 'c3', 'c4', 'c5', 'shadow'].forEach(k => col[k] = s.getPropertyValue('--' + k).trim()); }
+function path(c, pts, n) { c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < n; i++) c.lineTo(pts[i][0], pts[i][1]); }
+function drawItem(c, it, t) { c.strokeStyle = c.fillStyle = col[it.col];
+  if (it.k === 'line') { c.lineWidth = it.w; c.lineCap = it.butt ? 'butt' : 'round'; c.lineJoin = 'round'; c.setLineDash(it.dash || []);
+    path(c, it.pts, Math.max(2, Math.ceil(it.pts.length * t))); c.stroke(); c.setLineDash([]); }
+  else if (it.k === 'fill') { c.globalAlpha = Math.min(1, t * 2); path(c, it.pts, it.pts.length); c.fill(); c.globalAlpha = 1; }
+  else if (it.k === 'cut') { const e = 1 - Math.pow(1 - t, 3); c.save(); c.globalAlpha = Math.min(1, t * 2.5); c.translate(0, (1 - e) * -22);
+    c.shadowColor = col.shadow; c.shadowBlur = 7 * DP; c.shadowOffsetY = 2.5 * DP; path(c, it.pts, it.pts.length); c.closePath(); c.fill(); c.restore(); }
+  else { c.lineWidth = 1.25; c.lineCap = 'round'; const n = Math.ceil(it.L.length * t); c.beginPath();
+    for (let i = 0; i < n; i++) { const l = it.L[i]; c.moveTo(l[0], l[1]); c.lineTo(l[2], l[3]); } c.stroke(); } }
+
+/* ---------- the sheet ---------- */
+const P = [1, 2, 3].map(i => { const e = $('p' + i), cvs = e.querySelector(':scope>canvas'); cvs.width = W * DP; cvs.height = H * DP;
+  return { el: e, cvs, ctx: cvs.getContext('2d'), shade: e.querySelector(':scope>.shade'), items: [], total: 1, prog: 0, ticks: null, strokes: [] }; });
+function render(p) { const c = p.ctx; c.setTransform(DP, 0, 0, DP, 0, 0); c.clearRect(0, 0, W, H);
+  if (p.ticks) { c.strokeStyle = col.ink; c.lineWidth = 2.3; c.lineCap = 'round'; p.ticks.forEach(x => { c.beginPath(); c.moveTo(x, -2); c.lineTo(x, 12); c.stroke(); }); }
+  let acc = 0; const target = p.prog * p.total;
+  for (const it of p.items) { const t = (target - acc) / it.cost; if (t <= 0) break; drawItem(c, it, Math.min(1, t)); acc += it.cost; }
+  if (p.strokes.length) { c.strokeStyle = col.ink; c.lineWidth = 2.6; c.lineCap = c.lineJoin = 'round';
+    p.strokes.forEach(s => { if (s.length < 2) { c.beginPath(); c.arc(s[0][0], s[0][1], 1.6, 0, TAU); c.fillStyle = col.ink; c.fill(); return; } path(c, s, s.length); c.stroke(); }); } }
+const setAng = (p, a) => { p.el.style.transform = a ? `rotateX(${a}deg)` : ''; p.shade.style.opacity = Math.sin(a * Math.PI / 180) * .4 + (a > 90 ? .25 : 0); };
+
+/* ---------- camera ---------- */
+const sheet = $('sheet'), label = $('label');
+const cam = { to: 0, y: 210, s: .5, init: false };
+function frame() { const vw = innerWidth, vh = innerHeight, wide = vw >= 860;
+  const lh = wide ? 0 : label.offsetHeight, side = wide ? 310 : 0;
+  const aw = vw - 36 - side, ah = vh - lh - 36;
+  const all = cam.to === 'all', ty = all ? 630 : cam.to * 420 + 210;
+  const ts = all ? Math.min(aw / 600, ah / 1260) : Math.min(aw / 600, ah / 440, 1.6);
+  if (!cam.init) { cam.y = ty; cam.s = ts; cam.init = true; }
+  cam.y += (ty - cam.y) * .09; cam.s += (ts - cam.s) * .09;
+  sheet.style.transform = `translate(${side + (vw - side) / 2}px,${18 + ah / 2}px) scale(${cam.s}) translate(-300px,${-cam.y}px)`;
+  requestAnimationFrame(frame); }
+
+/* ---------- the game ---------- */
+let gen = 0, viewer = -1, drawing = false, foldNow = null, anchors = [], sentence = [], phase = '';
+const live = id => { if (id !== gen) throw 0; };
+const wait = (ms, id) => new Promise(res => setTimeout(res, ms)).then(() => live(id));
+const tween = (ms, fn, id) => new Promise(res => { const t0 = performance.now();
+  (function f() { if (id !== gen) return res(); const t = Math.min(1, (performance.now() - t0) / ms); fn(t); t < 1 ? requestAnimationFrame(f) : res(); })(); }).then(() => live(id));
+const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+const say = html => { $('say').innerHTML = html; };
+const ORD = ['first', 'second', 'third'], PART = ['head', 'body', 'legs'];
+const AUTO = ['First hand: a head.', 'Second hand: a body, from two marks at the fold.', 'Third hand: the legs.'];
+const YOU = ['You are the first hand. Draw a head, and let the neck run off the bottom edge.',
+  'You are the second hand. Two marks cross the fold. Draw a body from them, and run off the bottom edge.',
+  'You are the third hand. Two marks cross the fold. Finish the creature.'];
+function ui() { $('fold').hidden = $('wipe').hidden = !drawing; $('turn').hidden = $('again').hidden = drawing; P.forEach((p, i) => p.el.classList.toggle('mine', drawing && i === viewer)); }
+
+function build(k, style) { const m = pick(MOT[k])(anchors[k - 1]); if (m.b) anchors[k] = m.b;
+  const p = P[k]; p.items = prep(m.p, style); p.total = p.items.reduce((a, i) => a + i.cost, 0); p.ticks = k ? anchors[k - 1] : null; }
+function viewerAnchors(k) { const xs = []; P[k].strokes.forEach(s => s.forEach(q => { if (q[1] > H - 16) xs.push(q[0]); }));
+  let a = Math.min(...xs), b = Math.max(...xs); if (!xs.length) { const w = k ? 70 : 30; a = 300 - w; b = 300 + w; }
+  if (b - a < 24) { const m = (a + b) / 2; a = m - 12; b = m + 12; } return [clamp(a, 20, W - 44), clamp(b, 44, W - 20)]; }
+
+async function run(v) { const id = ++gen; viewer = v; drawing = false; foldNow = null; phase = 'start';
+  try {
+    if (cam.init) { sheet.style.opacity = 0; await wait(500, id); }
+    anchors = []; sentence = [`The ${pick(ADJ)} ${pick(NOUN)}`, pick(VERB), `the ${pick(ADJ)} ${pick(NOUN)}`];
+    const styles = shuffle(['ink', 'stitch', 'cut', 'hatch']);
+    P.forEach(p => { p.items = []; p.strokes = []; p.ticks = null; p.prog = 0; p.total = 1; p.el.style.visibility = ''; p.el.classList.remove('veiled'); setAng(p, 0); render(p); });
+    cam.to = 0; cam.init = false; ui(); sheet.style.opacity = 1;
+    for (let k = 0; k < 3; k++) { cam.to = k; phase = 'draw' + k; const p = P[k];
+      if (k === v) { p.ticks = k ? anchors[k - 1] : null; render(p); say(YOU[k]); drawing = true; ui();
+        await new Promise(res => foldNow = res); live(id); drawing = false; ui(); if (k < 2) anchors[k] = viewerAnchors(k); }
+      else if (v >= 0) { build(k, styles[k]); p.prog = 1; p.el.classList.add('veiled'); render(p);
+        say(`The ${ORD[k]} hand is drawing the ${PART[k]}. No looking.`); await wait(2100, id); }
+      else { build(k, styles[k]); say(AUTO[k]); await tween(clamp(p.total / 1.05, 3200, 7000), t => { p.prog = t; render(p); }, id); await wait(800, id); }
+      if (k < 2) { phase = 'fold' + k; cam.to = k + 1; await tween(950, t => setAng(p, ease(t) * 178), id); p.el.style.visibility = 'hidden'; }
+    }
+    phase = 'reveal'; say(''); await wait(350, id);
+    P.forEach(p => p.el.classList.remove('veiled')); cam.to = 'all'; await wait(450, id);
+    for (const k of [1, 0]) { P[k].el.style.visibility = ''; await tween(1100, t => setAng(P[k], (1 - ease(t)) * 178), id); }
+    say(`<span class="a">${sentence[0]}</span><span class="b">${sentence[1]}</span><span class="c">${sentence[2]}.</span>`);
+    const sp = $('say').children; for (let i = 0; i < 3; i++) { await wait(i ? 900 : 200, id); sp[i].classList.add('on'); }
+    phase = 'done';
+    if (v < 0) { await wait(11000, id); run(-1); }
+  } catch (e) { if (e !== 0) throw e; }
+}
+
+/* ---------- the visitor's hand ---------- */
+let cur = null;
+const pt = (e, p) => { const b = p.cvs.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * W, (e.clientY - b.top) / b.height * H]; };
+P.forEach((p, i) => {
+  p.cvs.addEventListener('pointerdown', e => { if (!drawing || i !== viewer) return; e.preventDefault(); p.cvs.setPointerCapture(e.pointerId); cur = [pt(e, p)]; p.strokes.push(cur); render(p); });
+  p.cvs.addEventListener('pointermove', e => { if (!cur || i !== viewer) return; const q = pt(e, p), l = cur[cur.length - 1]; if (Math.hypot(q[0] - l[0], q[1] - l[1]) > 1.5) { cur.push(q); render(p); } });
+  const up = () => { cur = null; }; p.cvs.addEventListener('pointerup', up); p.cvs.addEventListener('pointercancel', up);
+});
+$('turn').onclick = () => run(R() * 3 | 0);
+$('again').onclick = () => run(-1);
+$('fold').onclick = () => { if (foldNow) { const f = foldNow; foldNow = null; f(); } };
+$('wipe').onclick = () => { if (drawing) { P[viewer].strokes = []; render(P[viewer]); } };
+
+const retheme = () => { readCols(); P.forEach(render); };
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', retheme);
+new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+readCols(); requestAnimationFrame(frame); run(-1);
+window.__ce = { state: () => ({ phase, viewer, drawing }), run, P, instant: () => { ++gen; anchors = []; const st = shuffle(['ink', 'stitch', 'cut', 'hatch']);
+  P.forEach((p, k) => { p.strokes = []; build(k, st[k]); p.prog = 1; p.el.style.visibility = ''; p.el.classList.remove('veiled'); setAng(p, 0); render(p); }); cam.to = 'all'; cam.init = false; sheet.style.opacity = 1; return st; } };
+})();
+</script>
