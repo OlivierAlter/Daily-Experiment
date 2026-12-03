@@ -1,0 +1,9 @@
+{
+  "title": "A Harp Left in the Rain",
+  "date": "2026-12-03",
+  "medium": "Sound piece, Web Audio and Canvas 2D",
+  "summary": "Rain falls across strings stretched in the air, and every drop that lands plucks one. Draw a string to add a note, long for low and short for high, and tap a string to cut it.",
+  "note": "You do not play this one, the weather does: drizzle picks out single notes, a downpour becomes a chord, and thunder passes far off.",
+  "author": "Olivier",
+  "source": "https://claude.ai/artifact/PRM81fbwrXhLK9Y9qGY9ab"
+}

@@ -1,0 +1,206 @@
+<title>A Harp Left in the Rain</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --sky1:#eef1f1; --sky2:#c5ced2; --rain:rgba(38,58,76,.42); --far:rgba(38,58,76,.16);
+  --string:#22303c; --flash:#c4472b; --water:rgba(60,84,100,.16); --ripple:rgba(38,58,76,.45);
+  --ink:#1c2831; --mute:#55646f; --bolt:rgba(255,255,255,.75);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --sky1:#070a10; --sky2:#152233; --rain:rgba(176,206,236,.4); --far:rgba(176,206,236,.13);
+    --string:#e6c487; --flash:#fff4d6; --water:rgba(120,160,200,.09); --ripple:rgba(176,206,236,.4);
+    --ink:#e9e4d8; --mute:#8d99a8; --bolt:rgba(190,215,255,.3);
+  }
+}
+:root[data-theme="dark"]{
+  --sky1:#070a10; --sky2:#152233; --rain:rgba(176,206,236,.4); --far:rgba(176,206,236,.13);
+  --string:#e6c487; --flash:#fff4d6; --water:rgba(120,160,200,.09); --ripple:rgba(176,206,236,.4);
+  --ink:#e9e4d8; --mute:#8d99a8; --bolt:rgba(190,215,255,.3);
+}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--sky2);color:var(--ink)}
+#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;display:block}
+#label{position:fixed;left:max(20px,env(safe-area-inset-left));right:max(20px,env(safe-area-inset-right));
+  top:max(18px,env(safe-area-inset-top));pointer-events:none;font-family:"Cormorant Garamond",Georgia,serif}
+h1{margin:0;font-size:24px;font-weight:500;font-style:italic;letter-spacing:.01em}
+#hint{margin:4px 0 8px;font-size:16px;color:var(--mute);max-width:30ch;line-height:1.25}
+#snd{pointer-events:auto;font:inherit;font-size:16px;color:var(--ink);background:none;border:0;padding:4px 0;
+  border-bottom:1px solid var(--ink);cursor:pointer;border-radius:0}
+#snd:focus-visible{outline:2px solid var(--flash);outline-offset:4px}
+#snd.wait{animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){#snd.wait{animation:none}}
+</style>
+
+<canvas id="c" aria-label="Rain falling across strings drawn in the air"></canvas>
+<div id="label">
+  <h1>A Harp Left in the Rain</h1>
+  <p id="hint">Draw a string across the rain. Tap a string to cut it.</p>
+  <button id="snd" class="wait">Touch for sound</button>
+</div>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id), cv = $('c'), g = cv.getContext('2d');
+const TAU = Math.PI * 2, R = Math.random, r = (a, b) => a + (b - a) * R(), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+let W = 0, H = 0, DPR = 1, S = 0, ground = 0, sky = null, col = {}, dark = false;
+
+/* ---------- colour and scale follow the theme ---------- */
+function readCols() { const s = getComputedStyle(document.documentElement);
+  ['sky1', 'sky2', 'rain', 'far', 'string', 'flash', 'water', 'ripple', 'bolt'].forEach(k => col[k] = s.getPropertyValue('--' + k).trim());
+  dark = col.sky1.toLowerCase() === '#070a10'; sky = null; }
+const NOTES = () => { const deg = dark ? [0, 3, 5, 7, 10] : [0, 2, 4, 7, 9], o = [];
+  for (let oct = 0; oct < 5; oct++) deg.forEach(d => o.push(73.42 * Math.pow(2, oct + d / 12))); return o.filter(f => f < 1250); };
+let notes = [];
+
+/* ---------- sound ---------- */
+let ac = null, master, dry, send, bed, roar, analyser, noiseBuf, dripBuf, voices = 0, muted = false, lastDrip = 0, nextThunder = 0;
+const ksCache = new Map();
+function makeKS(f) { const key = Math.round(f * 10); if (ksCache.has(key)) return ksCache.get(key);
+  const sr = ac.sampleRate, P = sr / f, N = Math.max(2, Math.round(P + .5)), rate = (N - .5) / P;
+  const T60 = clamp(4.6 - Math.log2(f / 73) * .8, 1.3, 4.6), len = Math.floor(Math.min(3.8, T60 * 1.15) * sr), gp = Math.exp(-6.91 / (T60 * f));
+  const bright = clamp(.25 + f / 900, .3, .95);
+  const bufs = [.13, .31, .5].map(pos => { const d = new Float32Array(N), n0 = new Float32Array(N); let lp = 0, pk = 0;
+    for (let i = 0; i < N; i++) { lp += bright * ((R() * 2 - 1) - lp); n0[i] = lp; }
+    const sh = Math.max(1, Math.round(pos * N));
+    for (let i = 0; i < N; i++) { d[i] = n0[i] - n0[(i - sh + N) % N]; pk = Math.max(pk, Math.abs(d[i])); }
+    for (let i = 0; i < N; i++) d[i] /= pk || 1;
+    const buf = ac.createBuffer(1, len, sr), out = buf.getChannelData(0), fin = Math.floor(sr * .0015), fo = Math.floor(len * .8);
+    let i = 0; for (let n = 0; n < len; n++) { const j = i + 1 === N ? 0 : i + 1, v = d[i]; d[i] = gp * .5 * (v + d[j]); i = j;
+      out[n] = v * (n < fin ? n / fin : 1) * (n > fo ? 1 - (n - fo) / (len - fo) : 1); }
+    return buf; });
+  const k = { bufs, rate }; ksCache.set(key, k); return k; }
+function startAudio() { if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+  ac = new AC(); const sr = ac.sampleRate;
+  master = ac.createGain(); master.gain.value = 0; const comp = ac.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 5;
+  analyser = ac.createAnalyser(); analyser.fftSize = 2048; master.connect(comp); comp.connect(analyser); analyser.connect(ac.destination);
+  master.gain.setTargetAtTime(.9, ac.currentTime, .6);
+  dry = ac.createGain(); dry.connect(master); send = ac.createGain(); send.gain.value = .42;
+  const ir = ac.createBuffer(2, sr * 3.2, sr); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let lp = 0;
+    for (let i = 0; i < d.length; i++) { const t = i / sr, k = .6 * Math.exp(-t * 1.2) + .05; lp += k * ((R() * 2 - 1) - lp); d[i] = lp * Math.exp(-t * 2.1) * (t < .012 ? t / .012 : 1); } }
+  const verb = ac.createConvolver(); verb.buffer = ir; send.connect(verb); verb.connect(master);
+  noiseBuf = ac.createBuffer(2, sr * 4, sr); for (let c = 0; c < 2; c++) { const d = noiseBuf.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = R() * 2 - 1; }
+  const loop = (hp, lpf) => { const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.loopStart = R() * 2;
+    const a = ac.createBiquadFilter(); a.type = 'highpass'; a.frequency.value = hp; const b = ac.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = lpf;
+    const gn = ac.createGain(); gn.gain.value = 0; s.connect(a); a.connect(b); b.connect(gn); gn.connect(master); s.start(); return gn; };
+  bed = loop(1400, 8500); roar = loop(120, 620);
+  dripBuf = ac.createBuffer(1, Math.floor(sr * .07), sr); { const d = dripBuf.getChannelData(0); let ph = 0;
+    for (let i = 0; i < d.length; i++) { const t = i / sr; ph += TAU * (700 + 1500 * Math.exp(-t * 70)) / sr; d[i] = (Math.sin(ph) * .8 + (R() * 2 - 1) * .25 * Math.exp(-t * 200)) * Math.exp(-t * 75) * Math.min(1, t / .001); } }
+  nextThunder = ac.currentTime + r(25, 50);
+  strings.forEach(s => s.ks = makeKS(s.f));
+  $('snd').classList.remove('wait'); $('snd').textContent = 'Sound on'; }
+function voice(buf, rate, gain, pan, wet) { if (voices > 56) return; const s = ac.createBufferSource(); s.buffer = buf; s.playbackRate.value = rate;
+  const gn = ac.createGain(); gn.gain.value = gain; const pn = ac.createStereoPanner ? ac.createStereoPanner() : null; s.connect(gn);
+  if (pn) { pn.pan.value = clamp(pan, -1, 1); gn.connect(pn); pn.connect(dry); if (wet) pn.connect(send); } else { gn.connect(dry); if (wet) gn.connect(send); }
+  voices++; s.gn = gn; s.onended = () => { voices--; gn.disconnect(); }; s.start(); return s; }
+function ring(s, u, vel) { if (!ac || muted || !s.ks) return; const now = ac.currentTime; if (now - s.last < s.cool) return; s.last = now;
+  const e = Math.abs(u - .5) * 2, idx = e > .62 ? 0 : e > .25 ? 1 : 2, lvl = .34 * (s.f < 150 ? 1 : Math.pow(150 / s.f, .3));
+  if (s.vs) { s.vs.gn.gain.setTargetAtTime(0, now, .05); try { s.vs.stop(now + .35); } catch (e) {} }
+  const v = voice(s.ks.bufs[idx], s.ks.rate * (1 + r(-.0015, .0015)), vel * lvl, ((s.ax + s.bx) / W - 1) * .85, true); s.vs = v || null; }
+function drip(x, size) { if (!ac || muted) return; const now = ac.currentTime; if (now - lastDrip < .03) return; lastDrip = now;
+  voice(dripBuf, r(.55, 1.7), r(.02, .05) * size, (x / W * 2 - 1) * .95, R() < .5); }
+function thunder() { const now = ac.currentTime, s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.loopStart = R() * 3;
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = r(70, 130); const gn = ac.createGain(), d = r(1.2, 2.8), len = r(5, 8);
+  gn.gain.setValueAtTime(0, now + d); gn.gain.linearRampToValueAtTime(r(.5, .9), now + d + .25); gn.gain.setTargetAtTime(.25, now + d + .4, .5); gn.gain.setTargetAtTime(0, now + d + 1.6, len / 4);
+  s.connect(lp); lp.connect(gn); gn.connect(master); gn.connect(send); s.start(now + d); s.stop(now + d + len + 2); }
+
+/* ---------- strings ---------- */
+let strings = [];
+function tune(s) { s.ax = s.a[0] * W; s.ay = s.a[1] * H; s.bx = s.b[0] * W; s.by = s.b[1] * H; s.len = Math.hypot(s.bx - s.ax, s.by - s.ay);
+  const f0 = clamp(147 * (.55 * S / s.len), 70, 1250); let best = notes[0];
+  notes.forEach(n => { if (Math.abs(Math.log(n / f0)) < Math.abs(Math.log(best / f0))) best = n; });
+  s.f = best; s.pitch = Math.log2(best / 73.42) / 4; s.cool = .15 + .22 * (1 - s.pitch) ; s.w = 1 + 2.4 * (1 - s.pitch); if (ac) s.ks = makeKS(best); }
+function addString(a, b) { const s = { a, b, amp: 0, ph1: r(0, 6), ph2: r(0, 6), last: 0, born: performance.now(), dead: 0, glow: 0, ks: null };
+  tune(s); strings.push(s); const live = strings.filter(q => !q.dead); if (live.length > 12) cut(live[0]); return s; }
+function cut(s) { if (s.dead) return; s.dead = performance.now();
+  if (ac && !muted && s.ks) { const v = voice(s.ks.bufs[0], s.ks.rate, .3, ((s.ax + s.bx) / W - 1) * .85, true);
+    if (v) { v.playbackRate.setValueAtTime(s.ks.rate, ac.currentTime); v.playbackRate.exponentialRampToValueAtTime(s.ks.rate * .45, ac.currentTime + .5); v.stop(ac.currentTime + .7); } } }
+function hit(s, u, vel) { s.amp = Math.min(9, s.amp + vel * 5.5); s.glow = Math.min(1, s.glow + vel * .8); ring(s, u, vel); }
+
+/* ---------- rain ---------- */
+let drops = [], far = [], ripples = [], spawnAcc = 0, T = 0, intensity = .5, wind = 0, flash = 0, hits = 0;
+function weather(t) { intensity = clamp(.5 + .34 * Math.sin(t / 21 + 1.1) + .18 * Math.sin(t / 6.7 + 2), .1, 1); wind = .16 * Math.sin(t / 13) + .07 * Math.sin(t / 4.1 + 1); }
+function step(dt) { T += dt; weather(T);
+  const speed = (H / 800) * 1150;
+  spawnAcc += dt * (W / 1000) * (10 + 75 * intensity * intensity);
+  while (spawnAcc > 1) { spawnAcc--; const vy = speed * r(.85, 1.15); drops.push({ x: r(-.25, 1.25) * W, y: -20, vx: wind * vy, vy, sz: r(.6, 1.3), small: false, ign: null }); }
+  const live = strings.filter(s => !s.dead);
+  for (let i = drops.length - 1; i >= 0; i--) { const d = drops[i], x0 = d.x, y0 = d.y;
+    if (d.small) d.vy += 1700 * dt; else d.vx += (wind * d.vy - d.vx) * dt * 2;
+    d.x += d.vx * dt; d.y += d.vy * dt; let gone = false;
+    for (const s of live) { if (s === d.ign) continue;
+      const rx = d.x - x0, ry = d.y - y0, sx = s.bx - s.ax, sy = s.by - s.ay, den = rx * sy - ry * sx; if (Math.abs(den) < 1e-6) continue;
+      const t = ((s.ax - x0) * sy - (s.ay - y0) * sx) / den, u = ((s.ax - x0) * ry - (s.ay - y0) * rx) / den;
+      if (t < 0 || t > 1 || u < .01 || u > .99) continue;
+      hit(s, u, d.small ? .28 * d.sz : .55 + .4 * d.sz); hits++;
+      const hx = x0 + rx * t, hy = y0 + ry * t;
+      if (!d.small) for (let k = 0; k < 2; k++) drops.push({ x: hx, y: hy, vx: r(40, 150) * (k ? 1 : -1) + d.vx * .3, vy: -r(60, 230), sz: r(.4, .7), small: true, ign: s });
+      gone = true; break; }
+    if (!gone && d.y >= ground) { gone = true; if (d.x > 0 && d.x < W) { if (ripples.length < 90) ripples.push({ x: d.x, y: ground + R() * R() * (H - ground) * .9, r: 0, a: d.small ? .3 : .6 }); if (!d.small && R() < .5) drip(d.x, d.sz); } }
+    if (gone || d.x < -W * .4 || d.x > W * 1.4) drops.splice(i, 1); }
+  far.forEach(f => { f.y += f.v * speed * dt; f.x += wind * f.v * speed * dt; if (f.y > ground) { f.y = -30; f.x = r(-.2, 1.2) * W; } });
+  for (let i = ripples.length - 1; i >= 0; i--) { const p = ripples[i]; p.r += dt * 46; p.a -= dt * .75; if (p.a <= 0) ripples.splice(i, 1); }
+  strings.forEach(s => { s.amp *= Math.exp(-dt * 2.4); s.glow *= Math.exp(-dt * 5); s.ph1 += dt * (34 + 46 * s.pitch); s.ph2 += dt * (61 + 80 * s.pitch); });
+  strings = strings.filter(s => !s.dead || performance.now() - s.dead < 500);
+  flash *= Math.exp(-dt * 9);
+  if (ac) { const now = ac.currentTime; bed.gain.setTargetAtTime(muted ? 0 : .01 + .05 * intensity * intensity, now, .4); roar.gain.setTargetAtTime(muted ? 0 : .09 * intensity * intensity * intensity, now, .6);
+    if (now > nextThunder) { nextThunder = now + r(40, 85); if (intensity > .62 && !muted) { thunder(); flash = 1; setTimeout(() => flash = .7, 140); } } } }
+
+/* ---------- picture ---------- */
+function draw() { g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (!sky) { sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, col.sky1); sky.addColorStop(1, col.sky2); }
+  g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  if (flash > .02) { g.globalAlpha = flash; g.fillStyle = col.bolt; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
+  g.lineCap = 'round'; g.strokeStyle = col.far; g.lineWidth = 1; g.beginPath();
+  far.forEach(f => { g.moveTo(f.x, f.y); g.lineTo(f.x - wind * 14 * f.v, f.y - 14 * f.v); }); g.stroke();
+  g.fillStyle = col.water; g.fillRect(0, ground, W, H - ground);
+  g.strokeStyle = col.ripple; g.lineWidth = 1; ripples.forEach(p => { g.globalAlpha = p.a; g.beginPath(); g.ellipse(p.x, p.y, p.r, p.r * .26, 0, 0, TAU); g.stroke(); }); g.globalAlpha = 1;
+  const now = performance.now();
+  strings.forEach(s => { const fade = s.dead ? 1 - (now - s.dead) / 500 : Math.min(1, (now - s.born) / 350); if (fade <= 0) return;
+    const dx = s.bx - s.ax, dy = s.by - s.ay, nx = -dy / s.len, ny = dx / s.len, sag = s.dead ? (now - s.dead) * .12 : 0;
+    g.beginPath(); for (let i = 0; i <= 30; i++) { const u = i / 30, e = Math.sin(Math.PI * u), q = s.amp * (e * Math.sin(s.ph1) + .4 * Math.sin(TAU * u) * Math.sin(s.ph2));
+      const x = s.ax + dx * u + nx * q, y = s.ay + dy * u + ny * q + sag * e; i ? g.lineTo(x, y) : g.moveTo(x, y); }
+    if (s.glow > .03) { g.globalAlpha = fade * s.glow * .3; g.strokeStyle = col.flash; g.lineWidth = s.w + 7; g.stroke(); }
+    g.globalAlpha = fade; g.strokeStyle = col.string; g.lineWidth = s.w; g.stroke();
+    g.fillStyle = col.string; g.beginPath(); g.arc(s.ax, s.ay, 3.2, 0, TAU); g.arc(s.bx, s.by, 3.2, 0, TAU); g.fill(); g.globalAlpha = 1; });
+  g.strokeStyle = col.rain; g.lineWidth = 1.3; g.beginPath();
+  drops.forEach(d => { if (d.small) return; const k = .028 * d.sz; g.moveTo(d.x, d.y); g.lineTo(d.x - d.vx * k, d.y - d.vy * k); }); g.stroke();
+  g.fillStyle = col.rain; drops.forEach(d => { if (d.small) { g.beginPath(); g.arc(d.x, d.y, 1.3 * d.sz + .5, 0, TAU); g.fill(); } });
+  if (drag && drag.on) { g.strokeStyle = col.string; g.globalAlpha = .7; g.lineWidth = 1.5; g.setLineDash([3, 6]); g.beginPath(); g.moveTo(drag.x0, drag.y0); g.lineTo(drag.x, drag.y); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; } }
+
+/* ---------- hands ---------- */
+let drag = null;
+const near = (x, y) => { let best = null, bd = 20; strings.forEach(s => { if (s.dead) return; const dx = s.bx - s.ax, dy = s.by - s.ay, u = clamp(((x - s.ax) * dx + (y - s.ay) * dy) / (s.len * s.len), 0, 1), d = Math.hypot(x - s.ax - dx * u, y - s.ay - dy * u); if (d < bd) { bd = d; best = s; } }); return best; };
+cv.addEventListener('pointerdown', e => { startAudio(); cv.setPointerCapture(e.pointerId); drag = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, on: false, s: near(e.clientX, e.clientY) }; });
+cv.addEventListener('pointermove', e => { if (!drag) return; drag.x = e.clientX; drag.y = e.clientY; if (Math.hypot(drag.x - drag.x0, drag.y - drag.y0) > 14) drag.on = true; });
+const end = () => { if (!drag) return; const d = drag; drag = null; const len = Math.hypot(d.x - d.x0, d.y - d.y0);
+  if (d.on && len >= Math.max(40, S * .07)) { const s = addString([d.x0 / W, d.y0 / H], [d.x / W, d.y / H]); hit(s, .31, .9); }
+  else if (!d.on && d.s) cut(d.s); };
+cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', () => drag = null);
+$('snd').addEventListener('click', e => { e.stopPropagation(); if (!ac) { startAudio(); return; } if (ac.state === 'suspended') ac.resume();
+  muted = !muted; master.gain.setTargetAtTime(muted ? 0 : .9, ac.currentTime, .15); $('snd').textContent = muted ? 'Sound off' : 'Sound on'; });
+
+/* ---------- start ---------- */
+function resize() { DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; S = Math.min(W, H); ground = H * .93;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); sky = null; strings.forEach(tune);
+  far = Array.from({ length: Math.round(W * H / 6500) }, () => ({ x: r(-.2, 1.2) * W, y: R() * ground, v: r(.35, .6) })); }
+function compose() { const n = 6, lens = [.78, .56, .42, .32, .24, .17].sort(() => R() - .5), tall = H > W * 1.2;
+  for (let i = 0; i < n; i++) { const L = lens[i] * S, a = r(-.45, .45), cx = tall ? W * r(.3, .7) : W * (.16 + .68 * (i + r(.2, .8)) / n), cy = tall ? H * (.2 + .6 * (i + r(.2, .8)) / n) : H * r(.24, .74);
+    const hx = Math.cos(a) * L / 2, hy = Math.sin(a) * L / 2, m = 14, sh = clamp(cx, m + Math.abs(hx), W - m - Math.abs(hx)) - cx;
+    addString([(cx + sh - hx) / W, clamp(cy - hy, H * .16, ground - 30) / H], [(cx + sh + hx) / W, clamp(cy + hy, H * .16, ground - 30) / H]); } }
+const retheme = () => { readCols(); notes = NOTES(); strings.forEach(tune); };
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', retheme);
+new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+addEventListener('resize', resize);
+readCols(); notes = NOTES(); resize(); compose();
+for (let i = 0; i < 90; i++) step(1 / 60);
+let last = performance.now();
+(function loop(now) { const dt = Math.min(.05, (now - last) / 1000 || 0); last = now; step(dt); draw(); requestAnimationFrame(loop); })(last);
+window.__harp = { state: () => ({ strings: strings.filter(s => !s.dead).map(s => Math.round(s.f)), drops: drops.length, hits, audio: ac ? ac.state : 'none', voices, intensity }),
+  rms: () => { if (!analyser) return -1; const d = new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(d); return Math.sqrt(d.reduce((a, v) => a + v * v, 0) / d.length); },
+  ks: f => { const k = makeKS(f), d = k.bufs[1].getChannelData(0), sr = ac.sampleRate; let best = 0, bl = 0; for (let lag = 20; lag < 1400; lag++) { let c = 0; for (let i = 2000; i < 10000; i++) c += d[i] * d[i + lag]; if (c > best) { best = c; bl = lag; } } return { want: f, got: sr / bl * k.rate, len: d.length / sr }; } };
+})();
+</script>
