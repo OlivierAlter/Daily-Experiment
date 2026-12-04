@@ -1,0 +1,189 @@
+<title>Between Fingers</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+:root{ --bg1:#f3efe8; --bg2:#cfd6dc; --ink:#1d2430; --mute:#5b6675; --ring:rgba(29,36,48,.55); --drop:rgba(40,60,90,.7); }
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){ --bg1:#141a26; --bg2:#04060a; --ink:#ece8df; --mute:#8f98a8; --ring:rgba(236,232,223,.6); --drop:rgba(210,230,255,.8); }
+}
+:root[data-theme="dark"]{ --bg1:#141a26; --bg2:#04060a; --ink:#ece8df; --mute:#8f98a8; --ring:rgba(236,232,223,.6); --drop:rgba(210,230,255,.8); }
+html,body{margin:0;height:100%;overflow:hidden;color:var(--ink);
+  background:radial-gradient(120% 90% at 50% 30%,var(--bg1),var(--bg2));overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#top{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#label{position:fixed;left:max(20px,env(safe-area-inset-left));right:max(20px,env(safe-area-inset-right));
+  bottom:max(18px,env(safe-area-inset-bottom));pointer-events:none;font-family:"Instrument Serif",Georgia,serif;
+  -webkit-user-select:none;user-select:none;transition:opacity 1.2s}
+#label.quiet{opacity:.28}
+h1{margin:0;font-size:26px;font-weight:400;font-style:italic}
+p{margin:3px 0 0;font-size:17px;line-height:1.25;color:var(--mute);max-width:34ch}
+</style>
+
+<canvas id="gl"></canvas>
+<canvas id="top" aria-label="A soap film that stretches between the fingers touching the screen"></canvas>
+<div id="label">
+  <h1>Between Fingers</h1>
+  <p id="how">Touch with two fingers, or five. Spread them, turn them, let go.</p>
+  <p id="note">Made for a touch screen.</p>
+</div>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id), glc = $('gl'), top = $('top'), g2 = top.getContext('2d');
+const TAU = Math.PI * 2, R = Math.random, r = (a, b) => a + (b - a) * R(), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const fine = matchMedia('(hover:hover) and (pointer:fine)').matches;
+if (fine) $('note').textContent = 'Made for a touch screen. With a mouse, hold to blow a bubble.';
+let W = 0, H = 0, S = 0, DPR = 1, T = 0, dark = false, col = {};
+
+/* ---------- WebGL: every film and bubble is a fan of triangles shaded as a thin film ---------- */
+const gl = glc.getContext('webgl', { premultipliedAlpha: true, antialias: true, alpha: true });
+const VS = `attribute vec2 aP;attribute vec2 aUV;attribute vec4 aA;attribute vec3 aB;uniform vec2 uRes;
+varying vec2 vUV;varying float vRim,vD,vSeed,vSpin,vAl,vK;
+void main(){vUV=aUV;vRim=aA.x;vD=aA.y;vSeed=aA.z;vSpin=aA.w;vAl=aB.x;vK=aB.y;
+gl_Position=vec4(aP.x/uRes.x*2.-1.,1.-aP.y/uRes.y*2.,0.,1.);}`;
+const FS = `precision highp float;varying vec2 vUV;varying float vRim,vD,vSeed,vSpin,vAl,vK;uniform float uT,uDark;
+float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}
+float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*n(p);p=p*2.03+vec2(7.1,3.7);a*=.5;}return s;}
+void main(){float c=cos(vSpin),s=sin(vSpin);vec2 p=mat2(c,-s,s,c)*vUV;
+vec2 q=p*1.5+vSeed*23.;
+vec2 w=vec2(fbm(q*1.2+vec2(uT*.06,0.)),fbm(q*1.2+vec2(3.1,-uT*.05)));
+float f=fbm(q+1.6*w+vec2(0.,uT*.1));
+float d=vD*(.45+1.1*f)*(1.-.32*vUV.y)*mix(1.,1.3,smoothstep(.8,1.,vRim));
+vec3 I=pow(sin(6.2832*1.33*d/vec3(650.,540.,450.)),vec3(2.));
+float rim=smoothstep(.86,.985,vRim);
+float fres=mix(.85,.3+.7*pow(vRim,3.),vK);
+float spec=vK*(smoothstep(.2,0.,length(vUV-vec2(-.36,.42)))*.7+smoothstep(.1,0.,length(vUV-vec2(.4,-.45)))*.25);
+vec3 colr=I*fres*1.2+vec3(rim*.3+spec);
+float a=clamp(max(I.r,max(I.g,I.b))*fres*.85+rim*.45+spec+.04,0.,1.);
+colr=mix(colr*.82,colr,uDark);a=mix(min(1.,a*1.5),a,uDark);
+a*=vAl*smoothstep(1.,.965,vRim);
+gl_FragColor=vec4(colr*a,a);}`;
+let prog, buf, uRes, uT, uDark, verts = new Float32Array(11 * 3 * 4096), vn = 0;
+function initGL() { if (!gl) return; const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+  prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); gl.useProgram(prog);
+  buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); const st = 44;
+  [['aP', 2, 0], ['aUV', 2, 8], ['aA', 4, 16], ['aB', 3, 32]].forEach(([nm, sz, off]) => { const l = gl.getAttribLocation(prog, nm); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, sz, gl.FLOAT, false, st, off); });
+  uRes = gl.getUniformLocation(prog, 'uRes'); uT = gl.getUniformLocation(prog, 'uT'); uDark = gl.getUniformLocation(prog, 'uDark');
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
+function vtx(x, y, u, v, rim, d, seed, spin, al, k) { if (vn + 11 > verts.length) return; verts.set([x, y, u, v, rim, d, seed, spin, al, k, 0], vn); vn += 11; }
+function fan(cx, cy, pts, Rr, d, seed, spin, al, k) { for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length];
+  vtx(cx, cy, 0, 0, 0, d, seed, spin, al, k); vtx(a[0], a[1], (a[0] - cx) / Rr, -(a[1] - cy) / Rr, 1, d, seed, spin, al, k); vtx(b[0], b[1], (b[0] - cx) / Rr, -(b[1] - cy) / Rr, 1, d, seed, spin, al, k); } }
+
+/* ---------- geometry ---------- */
+function hull(P) { const p = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
+  for (const q of p) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  lo.pop(); up.pop(); return lo.concat(up); }
+function outline(P) { let hl = P.length > 2 ? hull(P) : P; const out = [];
+  if (hl.length < 3) { let A = hl[0], B = hl[hl.length - 1]; if (P.length > 2) { A = P[0]; B = P[0]; let m = 0; P.forEach(a => P.forEach(b => { const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (d > m) { m = d; A = a; B = b; } })); }
+    const dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L, w = Math.max(12, L * .2);
+    for (let s = -1; s <= 1; s += 2) for (let i = 0; i < 14; i++) { const t = s < 0 ? i / 14 : 1 - i / 14, b = w * 4 * t * (1 - t) * s; out.push([A[0] + dx * t + nx * b, A[1] + dy * t + ny * b]); }
+    return out; }
+  let cx = 0, cy = 0; hl.forEach(q => { cx += q[0]; cy += q[1]; }); cx /= hl.length; cy /= hl.length;
+  for (let i = 0; i < hl.length; i++) { const a = hl[i], b = hl[(i + 1) % hl.length], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const dm = Math.hypot(cx - mx, cy - my) || 1, k = Math.min(L * .09, dm * .5) / dm, qx = mx + (cx - mx) * k * 2, qy = my + (cy - my) * k * 2;
+    for (let j = 0; j < 9; j++) { const t = j / 9, u = 1 - t; out.push([u * u * a[0] + 2 * u * t * qx + t * t * b[0], u * u * a[1] + 2 * u * t * qy + t * t * b[1]]); } }
+  return out; }
+function measure(o) { let A = 0, cx = 0, cy = 0; for (let i = 0; i < o.length; i++) { const a = o[i], b = o[(i + 1) % o.length], c = a[0] * b[1] - b[0] * a[1]; A += c; cx += (a[0] + b[0]) * c; cy += (a[1] + b[1]) * c; }
+  A /= 2; if (Math.abs(A) < 1) return { area: 1, cx: o[0][0], cy: o[0][1] }; return { area: Math.abs(A), cx: cx / (6 * A), cy: cy / (6 * A) }; }
+function radial(o, cx, cy, N) { const out = []; for (let k = 0; k < N; k++) { const a = k / N * TAU, dx = Math.cos(a), dy = Math.sin(a); let best = 0;
+  for (let i = 0; i < o.length; i++) { const p = o[i], q = o[(i + 1) % o.length], ex = q[0] - p[0], ey = q[1] - p[1], den = dx * ey - dy * ex; if (Math.abs(den) < 1e-6) continue;
+    const t = ((p[0] - cx) * ey - (p[1] - cy) * ex) / den, u = ((p[0] - cx) * dy - (p[1] - cy) * dx) / den; if (t > 0 && u >= 0 && u <= 1 && t > best) best = t; }
+  out.push(best); } return out; }
+
+/* ---------- the world ---------- */
+const touches = new Map(), NB = 44;
+let film = null, blow = null, bubbles = [], drops = [], used = false, idle = 0, pops = 0, made = 0;
+const demo = { phase: 0, t: .6, n: 2, cx: 0, cy: 0, a0: 0, dir: 1 };
+let ac = null;
+function sound() { if (ac) { if (ac.state === 'suspended') ac.resume(); return; } const AC = window.AudioContext || window.webkitAudioContext; if (AC) ac = new AC(); }
+function popSound(Rb, x) { if (!ac || ac.state !== 'running') return; const now = ac.currentTime, len = .09, b = ac.createBuffer(1, ac.sampleRate * len, ac.sampleRate), d = b.getChannelData(0);
+  const f0 = clamp(5200 / Math.sqrt(Rb), 280, 1500); let ph = 0;
+  for (let i = 0; i < d.length; i++) { const t = i / ac.sampleRate; ph += TAU * f0 * (1 + 2.5 * Math.exp(-t * 90)) / ac.sampleRate; d[i] = (Math.sin(ph) * .6 + (R() * 2 - 1) * .5 * Math.exp(-t * 260)) * Math.exp(-t * 60) * Math.min(1, t / .0008); }
+  const s = ac.createBufferSource(); s.buffer = b; const gn = ac.createGain(); gn.gain.value = .22; s.connect(gn);
+  if (ac.createStereoPanner) { const pn = ac.createStereoPanner(); pn.pan.value = clamp(x / W * 2 - 1, -1, 1) * .8; gn.connect(pn); pn.connect(ac.destination); } else gn.connect(ac.destination); s.start(now); }
+function spray(pts, cx, cy, vx, vy) { const step = Math.max(1, Math.floor(pts.length / 46)); for (let i = 0; i < pts.length; i += step) { const p = pts[i], dx = p[0] - cx, dy = p[1] - cy, L = Math.hypot(dx, dy) || 1, sp = r(40, 190);
+  drops.push({ x: p[0], y: p[1], vx: dx / L * sp + vx * .4, vy: dy / L * sp + vy * .4, a: 1, s: r(.8, 2.2) }); } if (drops.length > 400) drops.splice(0, drops.length - 400); }
+function bubblePts(b) { const env = Math.exp(-3 * b.age) * Math.cos(10.5 * b.age), out = [];
+  for (let k = 0; k < NB; k++) { const a = k / NB * TAU, rr = b.R + b.dev[k] * env + b.R * .018 * Math.sin(2 * a + b.age * 2.6 + b.seed * 9) + b.R * .01 * Math.sin(3 * a - b.age * 3.4); out.push([b.x + Math.cos(a) * rr, b.y + Math.sin(a) * rr]); } return out; }
+function popBubble(b) { const i = bubbles.indexOf(b); if (i < 0) return; bubbles.splice(i, 1); spray(bubblePts(b), b.x, b.y, b.vx, b.vy); popSound(b.R, b.x); pops++; }
+function addBubble(x, y, Rb, dev, d, seed, spin, vx, vy) { bubbles.push({ x, y, R: Rb, dev: dev || new Array(NB).fill(0), d: Math.max(d, 300), tau: r(9, 17), seed, spin, w: r(-.25, .25), vx, vy, age: 0, ph: r(0, 9) }); made++;
+  if (bubbles.length > 14) popBubble(bubbles[0]); }
+function releaseFilm() { const f = film; film = null; if (!f || f.burst || !f.o) return; const Rb = Math.min(Math.sqrt(f.area / Math.PI), S * .3), rad = radial(f.o, f.cx, f.cy, NB), k = Rb / Math.sqrt(f.area / Math.PI);
+  addBubble(f.cx, f.cy, Rb, rad.map(v => (v || Rb) * k - Rb), f.d, f.seed, f.spin, clamp(f.vx, -900, 900), clamp(f.vy, -900, 900)); }
+function releaseBlow() { const b = blow; blow = null; if (!b || b.R < 13) return; addBubble(b.x, b.y, b.R, null, 620, b.seed, 0, clamp(b.vx, -900, 900), clamp(b.vy, -900, 900)); }
+
+function ghosts(dt) { const real = [...touches.values()].some(t => !t.ghost);
+  if (real) { for (const [id, t] of touches) if (t.ghost) touches.delete(id); demo.phase = 0; demo.t = 0; idle = 0; return; }
+  idle += dt; if (used && idle < 10) return; demo.t += dt;
+  if (demo.phase === 0) { if (demo.t > 1.5) { demo.n = [2, 3, 2, 4, 3, 5][Math.floor(R() * 6)]; demo.cx = W * r(.3, .7); demo.cy = H * r(.42, .66); demo.a0 = r(0, TAU); demo.dir = R() < .5 ? -1 : 1; demo.phase = 1; demo.t = 0;
+      demo.j = Array.from({ length: demo.n }, () => r(.75, 1.2)); } return; }
+  const k = Math.min(1, demo.t / 2.8), e = k * k * (3 - 2 * k), rad = S * (.03 + .19 * e) * (demo.n === 2 ? 1.15 : 1), rot = demo.a0 + demo.dir * e * 1.5, cy = demo.cy - e * H * .07;
+  for (let i = 0; i < demo.n; i++) { const a = rot + i * TAU / demo.n, x = demo.cx + Math.cos(a) * rad * demo.j[i], y = cy + Math.sin(a) * rad * demo.j[i], id = 'g' + i, t = touches.get(id);
+    if (t) { t.x = x; t.y = y; } else touches.set(id, { x, y, r: 17, ghost: true, vx: 0, vy: 0, t0: T }); }
+  if (demo.t > 3.5) { for (const [id, t] of touches) if (t.ghost) touches.delete(id); demo.phase = 0; demo.t = 0; } }
+
+function step(dt) { T += dt; ghosts(dt);
+  const ts = [...touches.values()], n = ts.length, Aref = Math.pow(.25 * S, 2);
+  if (n >= 2) { if (blow) releaseBlow();
+    const o = outline(ts.map(t => [t.x, t.y])), m = measure(o);
+    if (!film) film = { seed: R(), spin: 0, born: T, burst: false, vx: 0, vy: 0, cx: m.cx, cy: m.cy };
+    let da = 0, cnt = 0; ts.forEach(t => { const a = Math.atan2(t.y - m.cy, t.x - m.cx); if (t.pa !== undefined) { let d = a - t.pa; d = Math.atan2(Math.sin(d), Math.cos(d)); da += d; cnt++; } t.pa = a; });
+    if (cnt) film.spin += clamp(da / cnt, -.3, .3);
+    if (dt > 0) { film.vx += ((m.cx - film.cx) / dt - film.vx) * Math.min(1, dt * 12); film.vy += ((m.cy - film.cy) / dt - film.vy) * Math.min(1, dt * 12); }
+    film.o = o; film.cx = m.cx; film.cy = m.cy; film.area = m.area; film.Rr = Math.max(...o.map(p => Math.hypot(p[0] - m.cx, p[1] - m.cy)), 1);
+    film.d = 1150 * Aref / (m.area + Aref) * Math.exp(-(T - film.born) / 50);
+    if (!film.burst && film.d < 92) { film.burst = true; film.burstArea = m.area; spray(o, m.cx, m.cy, 0, 0); popSound(film.Rr, m.cx); pops++; }
+    else if (film.burst && m.area < film.burstArea * .4) { film.burst = false; film.seed = R(); film.born = T; }
+  } else { if (film) releaseFilm(); ts.forEach(t => t.pa = undefined);
+    if (n === 1) { const t = ts[0]; if (!blow || blow.t !== t) blow = { t, R: 9, seed: R(), x: t.x, y: t.y, vx: 0, vy: 0 };
+      blow.R = Math.min(S * .21, blow.R + dt * (26 + blow.R * .4)); blow.x = t.x; blow.y = t.y; blow.vx = t.vx; blow.vy = t.vy; }
+    else if (blow) releaseBlow(); }
+  for (let i = bubbles.length - 1; i >= 0; i--) { const b = bubbles[i]; b.age += dt; b.spin += b.w * dt;
+    const rise = -(16 + 800 / b.R), k = Math.min(1, dt * .9); b.vx += (Math.sin(T * .5 + b.ph) * 14 - b.vx) * k; b.vy += (rise - b.vy) * k; b.x += b.vx * dt; b.y += b.vy * dt;
+    if (b.x < b.R * .8) { b.x = b.R * .8; b.vx = Math.abs(b.vx) * .6; } if (b.x > W - b.R * .8) { b.x = W - b.R * .8; b.vx = -Math.abs(b.vx) * .6; }
+    if (b.y > H - b.R * .8) { b.y = H - b.R * .8; b.vy = -Math.abs(b.vy) * .5; }
+    b.dn = b.d * Math.exp(-b.age / b.tau); if (b.dn < 84) popBubble(b); else if (b.y < -b.R - 30) bubbles.splice(i, 1); }
+  for (let i = drops.length - 1; i >= 0; i--) { const d = drops[i]; d.vy += 520 * dt; d.vx *= 1 - dt * 1.5; d.x += d.vx * dt; d.y += d.vy * dt; d.a -= dt * 1.5; if (d.a <= 0) drops.splice(i, 1); }
+  for (const t of touches.values()) { t.vx *= Math.exp(-dt * 6); t.vy *= Math.exp(-dt * 6); } }
+
+function draw() { if (gl) { vn = 0;
+    bubbles.forEach(b => fan(b.x, b.y, bubblePts(b), b.R, b.dn || b.d, b.seed, b.spin, Math.min(1, (b.dn - 84) / 60 + .25), 1));
+    if (film && !film.burst && film.o) fan(film.cx, film.cy, film.o, film.Rr, film.d, film.seed, film.spin, Math.min(1, (T - film.born) / .25), 0);
+    if (blow) { const pts = []; for (let k = 0; k < NB; k++) { const a = k / NB * TAU, rr = blow.R * (1 + .03 * Math.sin(3 * a + T * 9)); pts.push([blow.x + Math.cos(a) * rr, blow.y + Math.sin(a) * rr]); } fan(blow.x, blow.y, pts, blow.R, 640, blow.seed, 0, 1, 1); }
+    gl.viewport(0, 0, glc.width, glc.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform2f(uRes, W, H); gl.uniform1f(uT, T); gl.uniform1f(uDark, dark ? 1 : 0);
+    gl.bufferData(gl.ARRAY_BUFFER, verts.subarray(0, vn), gl.DYNAMIC_DRAW); gl.drawArrays(gl.TRIANGLES, 0, vn / 11); }
+  g2.setTransform(DPR, 0, 0, DPR, 0, 0); g2.clearRect(0, 0, W, H);
+  g2.fillStyle = col.drop; drops.forEach(d => { g2.globalAlpha = Math.max(0, d.a); g2.beginPath(); g2.arc(d.x, d.y, d.s, 0, TAU); g2.fill(); }); g2.globalAlpha = 1;
+  g2.strokeStyle = g2.fillStyle = col.ring; for (const t of touches.values()) { g2.globalAlpha = t.ghost ? .45 : 1; g2.lineWidth = 1.5; g2.beginPath(); g2.arc(t.x, t.y, t.r, 0, TAU); g2.stroke(); g2.globalAlpha *= .12; g2.fill(); } g2.globalAlpha = 1; }
+
+/* ---------- fingers ---------- */
+const rad = e => e.pointerType === 'touch' ? clamp(Math.max(e.width, e.height) * .6, 17, 46) : 13;
+top.addEventListener('pointerdown', e => { e.preventDefault(); sound(); used = true; idle = 0; $('label').classList.add('quiet');
+  try { top.setPointerCapture(e.pointerId); } catch (x) {}
+  const hitB = bubbles.slice().reverse().find(b => Math.hypot(b.x - e.clientX, b.y - e.clientY) < b.R); if (hitB) popBubble(hitB);
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY, r: rad(e), vx: 0, vy: 0, lt: performance.now() }); });
+top.addEventListener('pointermove', e => { const t = touches.get(e.pointerId); if (!t) return; const now = performance.now(), dt = Math.max(4, now - t.lt) / 1000;
+  t.vx += ((e.clientX - t.x) / dt - t.vx) * .5; t.vy += ((e.clientY - t.y) / dt - t.vy) * .5; t.x = e.clientX; t.y = e.clientY; t.lt = now; t.r += (rad(e) - t.r) * .3; });
+const lift = e => { touches.delete(e.pointerId); if (!touches.size) setTimeout(() => { if (!touches.size) $('label').classList.remove('quiet'); }, 2500); };
+top.addEventListener('pointerup', lift); top.addEventListener('pointercancel', lift);
+top.addEventListener('contextmenu', e => e.preventDefault());
+['gesturestart', 'gesturechange'].forEach(n => document.addEventListener(n, e => e.preventDefault()));
+
+/* ---------- start ---------- */
+function readCols() { const s = getComputedStyle(document.documentElement); col.ring = s.getPropertyValue('--ring').trim(); col.drop = s.getPropertyValue('--drop').trim(); dark = s.getPropertyValue('--bg2').trim().toLowerCase() === '#04060a'; }
+function resize() { DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; S = Math.min(W, H); [glc, top].forEach(c => { c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); }); }
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readCols);
+new MutationObserver(readCols).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+addEventListener('resize', resize);
+readCols(); resize(); initGL();
+for (let i = 0; i < 4; i++) addBubble(W * r(.15, .85), H * r(.25, .8), S * r(.05, .13), null, r(450, 800), R(), 0, 0, 0);
+let last = performance.now();
+(function loop(now) { const dt = Math.min(.05, (now - last) / 1000 || 0); last = now; step(dt); draw(); requestAnimationFrame(loop); })(last);
+window.__bf = { state: () => ({ touches: touches.size, film: film ? { d: Math.round(film.d), area: Math.round(film.area), burst: film.burst, n: film.o ? film.o.length : 0 } : null, blow: blow ? Math.round(blow.R) : 0, bubbles: bubbles.length, drops: drops.length, pops, made, gl: !!gl }) };
+})();
+</script>
