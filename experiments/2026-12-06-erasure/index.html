@@ -1,0 +1,103 @@
+<title>Erasure</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+<style>
+:root{ --bg:#d8d2c4; --paper:#f6f1e4; --ink:#26221c; --mute:#7a7264; --bar:#15130f; --kept:#26221c; --edge:rgba(50,40,20,.18); --accent:#a8402e; }
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){ --bg:#07080b; --paper:#12141a; --ink:#8f8b82; --mute:#6f6c66; --bar:#050608; --kept:#f4e7c6; --edge:rgba(255,255,255,.07); --accent:#e8a05a; }
+}
+:root[data-theme="dark"]{ --bg:#07080b; --paper:#12141a; --ink:#8f8b82; --mute:#6f6c66; --bar:#050608; --kept:#f4e7c6; --edge:rgba(255,255,255,.07); --accent:#e8a05a; }
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;overscroll-behavior:none;
+  font-family:"EB Garamond",Georgia,serif;-webkit-font-smoothing:antialiased}
+#wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+  padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+#page{box-sizing:border-box;width:100%;max-width:640px;max-height:100%;background:var(--paper);box-shadow:0 0 0 1px var(--edge),0 18px 50px -20px rgba(0,0,0,.45);
+  padding:clamp(18px,5vw,44px) clamp(18px,6vw,54px);display:flex;flex-direction:column}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;color:var(--mute);font-size:14px;letter-spacing:.08em;text-transform:uppercase}
+h1{margin:0;font-size:14px;font-weight:500;letter-spacing:.2em;color:var(--kept)}
+#text{margin:clamp(12px,3vh,26px) 0;font-size:24px;line-height:1.52;text-align:justify;hyphens:none;touch-action:none;
+  -webkit-user-select:none;user-select:none;cursor:crosshair;transition:color .6s}
+#text.reading{color:var(--ink)}
+.w{position:relative;display:inline-block;transition:color .5s,text-shadow .5s}
+.w::after{content:"";position:absolute;left:-.2em;right:-.2em;top:calc(14% + var(--y,0em));height:var(--h,78%);background:var(--bar);
+  transform:rotate(var(--r,0deg)) scaleX(0);transform-origin:0 50%;transition:transform .26s cubic-bezier(.3,.7,.3,1);border-radius:1px;pointer-events:none}
+.w.x::after{transform:rotate(var(--r,0deg)) scaleX(1)}
+.w.back::after{transform-origin:100% 50%}
+#text.reading .w:not(.x){color:var(--kept)}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) #text.reading .w:not(.x){text-shadow:0 0 14px rgba(244,214,150,.35)} }
+:root[data-theme="dark"] #text.reading .w:not(.x){text-shadow:0 0 14px rgba(244,214,150,.35)}
+footer{display:flex;justify-content:space-between;align-items:baseline;gap:14px;flex-wrap:wrap}
+#hint{margin:0;font-size:16px;font-style:italic;color:var(--mute)}
+#acts{display:flex;gap:18px}
+button{font:inherit;font-size:16px;color:var(--kept);background:none;border:0;border-bottom:1px solid var(--kept);padding:2px 0;cursor:pointer;border-radius:0}
+button:hover{color:var(--accent);border-color:var(--accent)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (prefers-reduced-motion:reduce){.w::after{transition:none}}
+</style>
+
+<div id="wrap"><div id="page">
+  <header><h1>Erasure</h1><span>The Keeper's Manual, p. 12</span></header>
+  <p id="text" aria-label="A page from a lighthouse keeper's manual. Words are inked out to leave a poem."></p>
+  <footer>
+    <p id="hint">Draw over words to ink them out. Draw again to bring them back.</p>
+    <div id="acts"><button id="next">Another reading</button><button id="clean">Clean page</button></div>
+  </footer>
+  <p class="sr" id="live" aria-live="polite"></p>
+</div></div>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id), R = Math.random, r = (a, b) => a + (b - a) * R();
+const PROSE = "The lamp must be trimmed each evening before the light fails. Carry the oil up slowly, and do not let your hand shake on the stair, for the glass is old and remembers every careless touch. Wind the clockwork until it will hold no more, then open the shutters to the sea. Ships you will never meet depend on this small fire. Keep a record of the weather, of each night you were alone, and of what the dark asked. In fog, sound the bell once in every minute and listen for an answer. If none comes, sound it again. Do not sleep while the lamp is burning. At dawn, put out the flame, draw the curtain against the sun, and rest; nothing more is required of you until the evening.";
+const READINGS = [
+  ["each evening", "the light fails", "slowly", "and", "your hand", "remembers every", "touch"],
+  ["let your", "old", "clockwork", "open", "to the sea", "you were alone", "and", "the dark", "asked", "listen", "for an answer", "nothing more is required of you"],
+  ["the", "evening", "is old", "and", "will hold no more", "ships", "of", "fog", "the bell", "in", "the lamp", "burning", "put out the", "sun", "and rest"],
+  ["before the light", "do not", "touch", "the shutters", "this small fire", "of", "night", "is", "burning", "at dawn", "nothing", "is required", "until the evening"],
+  ["carry", "your", "careless", "clockwork", "to the sea", "keep", "the weather", "alone", "in", "the bell", "and listen", "sound it again", "do not sleep"]
+];
+const text = $('text'), norm = s => s.toLowerCase().replace(/[^a-z']/g, '');
+const words = PROSE.split(' ').map((w, i) => { const s = document.createElement('span'); s.className = 'w'; s.textContent = w; s.dataset.i = i;
+  s.style.setProperty('--r', r(-1.3, 1.3).toFixed(2) + 'deg'); s.style.setProperty('--y', r(-.04, .04).toFixed(3) + 'em'); s.style.setProperty('--h', Math.round(r(72, 84)) + '%');
+  text.appendChild(s); text.appendChild(document.createTextNode(' ')); return s; });
+const keys = words.map(w => norm(w.textContent)), missing = [];
+const sets = READINGS.map((phrases, ri) => { const keep = new Set(); let p = 0;
+  phrases.forEach(ph => { const t = ph.split(' ').map(norm); let found = -1;
+    for (let i = p; i <= keys.length - t.length; i++) { if (t.every((k, j) => keys[i + j] === k)) { found = i; break; } }
+    if (found < 0) { missing.push(ri + ': ' + ph); return; } t.forEach((_, j) => keep.add(found + j)); p = found + t.length; });
+  return keep; });
+
+let gen = 0, idx = -1, auto = true, phase = 'page';
+const wait = (ms, id) => new Promise((res, rej) => setTimeout(() => id === gen ? res() : rej(0), ms));
+function set(w, on) { if (w.classList.contains('x') === on) return; w.classList.toggle('back', !on); w.classList.toggle('x', on); }
+const poem = () => words.filter(w => !w.classList.contains('x')).map(w => w.textContent).join(' ');
+async function read(k) { const id = ++gen; idx = k; const keep = sets[k];
+  try { phase = 'clearing'; if (words.some(w => w.classList.contains('x'))) { text.classList.remove('reading'); words.forEach(w => set(w, false)); await wait(900, id); }
+    phase = 'inking'; for (let i = 0; i < words.length; i++) { if (!keep.has(i)) { set(words[i], true); await wait(26, id); } }
+    text.classList.add('reading'); phase = 'poem'; $('live').textContent = poem();
+    if (auto) { await wait(10500, id); read((k + 1) % sets.length); }
+  } catch (e) { if (e !== 0) throw e; } }
+
+/* the reader's own marker */
+let drag = null;
+const wordAt = (x, y) => { const e = document.elementFromPoint(x, y); return e && e.classList && e.classList.contains('w') ? e : null; };
+text.addEventListener('pointerdown', e => { e.preventDefault(); auto = false; gen++; phase = 'yours'; text.classList.add('reading');
+  const w = wordAt(e.clientX, e.clientY); drag = { on: w ? !w.classList.contains('x') : true, x: e.clientX, y: e.clientY }; if (w) set(w, drag.on);
+  try { text.setPointerCapture(e.pointerId); } catch (x) {} });
+text.addEventListener('pointermove', e => { if (!drag) return; const n = Math.max(1, Math.ceil(Math.hypot(e.clientX - drag.x, e.clientY - drag.y) / 8));
+  for (let i = 1; i <= n; i++) { const w = wordAt(drag.x + (e.clientX - drag.x) * i / n, drag.y + (e.clientY - drag.y) * i / n); if (w) set(w, drag.on); }
+  drag.x = e.clientX; drag.y = e.clientY; });
+const up = () => { if (drag) { drag = null; $('live').textContent = poem(); } }; text.addEventListener('pointerup', up); text.addEventListener('pointercancel', up);
+$('next').onclick = () => { auto = false; read((idx + 1) % sets.length); };
+$('clean').onclick = () => { auto = false; gen++; phase = 'page'; text.classList.remove('reading'); words.forEach(w => set(w, false)); };
+
+/* fit the page to the screen */
+function fit() { const page = $('page'), wrap = $('wrap'), cs = getComputedStyle(wrap), avail = wrap.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  let f = 25; text.style.fontSize = f + 'px'; while (f > 12 && page.scrollHeight > avail + 1) { f -= .5; text.style.fontSize = f + 'px'; } }
+addEventListener('resize', fit); fit(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+setTimeout(() => { if (auto) read(0); }, 1400);
+window.__er = { state: () => ({ phase, idx, auto, missing, erased: words.filter(w => w.classList.contains('x')).length, n: words.length, font: text.style.fontSize, poem: poem() }), sets: () => sets.map(s => words.filter((w, i) => s.has(i)).map(w => w.textContent).join(' ')) };
+})();
+</script>
