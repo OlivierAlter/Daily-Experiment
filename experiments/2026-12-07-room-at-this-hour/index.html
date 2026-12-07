@@ -1,0 +1,235 @@
+<title>A Room at This Hour</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400&family=Fraunces:ital,opsz,wght@1,9..144,400&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#e9e4d9; --ink:#2a2622; --dim:#7d766b; --line:#cfc8ba;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){ --bg:#0c0e10; --ink:#e6e1d6; --dim:#827c72; --line:#24272b; }
+}
+:root[data-theme="dark"]{ --bg:#0c0e10; --ink:#e6e1d6; --dim:#827c72; --line:#24272b; }
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);overflow:hidden;
+  font-family:"DM Mono",ui-monospace,Menlo,monospace;font-weight:300;
+  -webkit-font-smoothing:antialiased}
+#wrap{position:fixed;inset:0;display:flex;flex-direction:column;
+  padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:2px 2px 12px}
+h1{margin:0;font-family:"Fraunces",Georgia,serif;font-style:italic;font-weight:400;font-size:clamp(19px,2.4vw,26px);letter-spacing:.005em}
+#clock{font-size:13px;letter-spacing:.14em;color:var(--dim);white-space:nowrap;font-variant-numeric:tabular-nums}
+#clock b{font-weight:400;color:var(--ink)}
+#stage{position:relative;flex:1;min-height:0;max-height:128vw;border:1px solid var(--line);touch-action:none;cursor:ew-resize;overflow:hidden;background:#000}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+footer{display:flex;justify-content:space-between;gap:14px;align-items:baseline;padding:11px 2px 0;font-size:11.5px;line-height:1.5;color:var(--dim);letter-spacing:.02em}
+#now{appearance:none;background:none;border:0;border-bottom:1px solid currentColor;color:var(--ink);font:inherit;padding:0 0 1px;cursor:pointer;opacity:0;transition:opacity .4s;white-space:nowrap}
+#now.on{opacity:1}
+#now:focus-visible{outline:1px solid var(--ink);outline-offset:4px}
+#fail{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#ddd;font-size:13px;padding:24px;text-align:center}
+</style>
+<div id="wrap">
+  <header><h1>A Room at This Hour</h1><div id="clock"><b id="hh">--:--</b> <span id="tag">now</span></div></header>
+  <div id="stage" role="img" aria-label="An empty room. Sunlight from a window falls where the sun is at this hour."><canvas id="c"></canvas><div id="fail">This piece needs WebGL, which this browser has turned off.</div></div>
+  <footer><span>The light falls where the sun is, today, at your hour. Drag sideways to move through the day.</span><button id="now" type="button">back to now</button></footer>
+</div>
+<script>
+(function(){
+const cv=document.getElementById('c'),stage=document.getElementById('stage');
+const gl=cv.getContext('webgl',{antialias:false,alpha:false,powerPreference:'high-performance'});
+if(!gl){document.getElementById('fail').style.display='flex';return;}
+const VS='attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
+const FS=`precision highp float;
+uniform vec2 R;uniform float T;uniform vec3 L;uniform vec3 LC;uniform vec3 SUN;uniform vec3 ZEN;uniform vec3 HOR;
+uniform vec3 WALL;uniform vec3 FLOOR;uniform float NIGHT;uniform vec3 BP;uniform vec3 BC;uniform float DISC;
+const vec3 RM=vec3(2.2,2.8,3.0);
+const float WZ0=-1.75,WZ1=0.35,WY0=0.85,WY1=2.3;
+float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){return .55*vn(p)+.3*vn(p*2.07+3.1)+.15*vn(p*4.3+7.7);}
+float box(vec2 p,vec2 a,vec2 b,float s){vec2 d=min(p-a,b-p);return smoothstep(0.,s,min(d.x,d.y));}
+float pane(vec2 q,float s){
+  float m=box(q,vec2(WZ0,WY0),vec2(WZ1,WY1),s);
+  m*=smoothstep(.024,.024+s,abs(q.x-(WZ0+WZ1)*.5));
+  m*=smoothstep(.024,.024+s,abs(q.y-mix(WY0,WY1,.56)));
+  return m;}
+float leafT(vec2 q,float s){
+  vec2 p=q*2.1+vec2(sin(T*.55+q.y*1.3)*.07,cos(T*.43+q.x*1.1)*.045);
+  float n=fbm(p)+.18*vn(p*5.+T*.08);
+  float d=smoothstep(.75,2.3,q.y+.45*sin(q.x*.9+1.)+.25*q.x);
+  float th=mix(1.25,.5,d);
+  return 1.-.94*smoothstep(th-.05-s,th+.05+s,n);}
+float lit(vec3 P){
+  if(L.x>-.002)return 0.;
+  float t=(-RM.x-P.x)/L.x;vec3 Q=P+L*t;
+  float s=.004+.011*t;
+  float m=pane(Q.zy,s);if(m<=0.)return 0.;
+  vec3 Q2=Q+L*(1.7/-L.x);
+  return m*leafT(Q2.zy,.02*t);}
+vec3 sky(vec3 d){
+  vec3 c=mix(HOR,ZEN,pow(clamp(d.y,0.,1.),.45));
+  c=mix(mix(HOR*.4,HOR*.16,clamp(-d.y*4.,0.,1.)),c,smoothstep(-.035,.02,d.y));
+  float g=max(dot(d,SUN),0.);
+  c+=LC*(DISC*smoothstep(.9992,.9997,g)*3.+pow(g,40.)*.12*DISC);
+  if(NIGHT>0.&&d.y>0.){vec2 sp=d.zy/(abs(d.x)+.2)*70.;vec2 id=floor(sp);float h=h21(id);
+    float st=step(.93,h)*smoothstep(.35,.0,length(fract(sp)-.5))*(.5+.5*sin(T*1.7+h*60.));c+=vec3(.8,.85,1.)*st*NIGHT*.8;}
+  return c;}
+void main(){
+  vec2 uv=(gl_FragCoord.xy-.5*R)/R.y;float asp=R.x/R.y;
+  float pt=1.-smoothstep(.85,1.25,asp);float f=mix(1.02,.68,pt);
+  vec3 ro=vec3(mix(.35,1.25,pt),1.42,2.92);
+  vec3 ta=vec3(mix(-.1,-1.15,pt),mix(1.25,1.08,pt),-1.);
+  vec3 ww=normalize(ta-ro),uu=normalize(cross(ww,vec3(0,1,0))),vv=cross(uu,ww);
+  vec3 rd=normalize(uv.x*uu+uv.y*vv+f*ww);
+  vec3 tA=(vec3(-RM.x,0.,-RM.z)-ro)/rd,tB=(vec3(RM.x,RM.y,RM.z)-ro)/rd;
+  vec3 tm=max(tA,tB);float t=min(tm.x,min(tm.y,tm.z));
+  vec3 P=ro+rd*t;vec3 N;
+  if(t==tm.x)N=vec3(-sign(rd.x),0,0);else if(t==tm.y)N=vec3(0,-sign(rd.y),0);else N=vec3(0,0,-sign(rd.z));
+  vec3 skyA=mix(HOR,ZEN,.6);
+  vec3 col;bool glass=false;
+  vec3 alb=WALL;float gloss=0.;
+  if(N.y>.5){ // floor boards run toward the back wall
+    float bx=P.x/.145;float id=floor(bx);float fx=fract(bx);
+    float off=h21(vec2(id,3.))*4.;float seg=floor((P.z+off)/1.9);
+    float tone=.82+.36*h21(vec2(id,seg));
+    float grain=.9+.2*vn(vec2(P.x*60.,P.z*2.5+id*7.));
+    float gap=smoothstep(0.,.035,fx)*smoothstep(1.,.965,fx)*smoothstep(0.,.006,abs(fract((P.z+off)/1.9)-.5)*2.-.0);
+    alb=FLOOR*tone*grain*mix(.45,1.,gap);gloss=1.;
+  }else if(N.y<-.5){alb=mix(WALL,vec3(.9),.55);
+  }else{
+    alb=WALL*(.96+.08*vn(P.zy*9.+P.xy*9.));
+    if(P.y<.13)alb=vec3(.86,.84,.8)*(P.y>.122?.8:1.);
+    if(N.x>.5){vec2 q=P.zy;
+      float o=box(q,vec2(WZ0-.07,WY0-.07),vec2(WZ1+.07,WY1+.07),.002);
+      if(o>.5){if(pane(q,.002)>.5)glass=true;else alb=vec3(.9,.88,.84);}
+    }
+  }
+  if(glass){
+    col=sky(rd);
+    vec3 Q2=P+rd*(1.7/-rd.x);
+    float lt=leafT(Q2.zy,.01);
+    vec3 leafc=mix(vec3(.03,.06,.04),vec3(.16,.26,.1),.5+.5*vn(Q2.zy*6.))*(skyA*1.1+LC*.18)+vec3(.002);
+    col=mix(leafc,col,lt);
+  }else{
+    float sh=lit(P);
+    vec3 dir=LC*max(dot(N,L),0.)*sh;
+    vec3 wc=vec3(-RM.x,1.6,-.7)-P;float d2=dot(wc,wc);vec3 wn=wc*inversesqrt(d2);
+    float cw=max(-wn.x,0.);
+    vec3 amb=skyA*((max(dot(N,wn),0.)*.85+.15)*cw*3.4/(1.+d2*.55)+.07);
+    vec3 bv=BP-P;float b2=dot(bv,bv);
+    vec3 bnc=BC*(max(dot(N,bv*inversesqrt(b2+1e-4)),0.)*.8+.2)/(1.+b2*.9);
+    float ao=1.;
+    ao*=mix(.72,1.,smoothstep(0.,.5,min(min(RM.x-abs(P.x),RM.z-abs(P.z))+step(.5,abs(N.x)+abs(N.z))*9.,9.)));
+    ao*=mix(.78,1.,smoothstep(0.,.45,min(P.y,RM.y-P.y)+step(.5,abs(N.y))*9.));
+    col=alb*(dir+(amb+bnc)*ao);
+    if(gloss>0.){vec3 rr=reflect(rd,N);
+      if(rr.x<0.){float tr=(-RM.x-P.x)/rr.x;vec3 Q=P+rr*tr;
+        float m=pane(Q.zy,.03+.05*tr);
+        float fr=.03+.6*pow(1.-max(dot(-rd,N),0.),4.);
+        col+=mix(HOR,ZEN,.5)*m*fr*.8;}}
+  }
+  // light in the air
+  float vol=0.;float jit=h21(gl_FragCoord.xy+fract(T)*17.);
+  for(int i=0;i<14;i++){float tt=t*(float(i)+jit)/14.;vol+=lit(ro+rd*tt);}
+  vol*=t/14.;
+  col+=LC*vol*.017*(1.+2.2*pow(max(dot(rd,L),0.),3.));
+  col=1.-exp(-col*1.25);
+  col=pow(col,vec3(.4545));
+  col+=(h21(gl_FragCoord.xy+T)-.5)*.018;
+  float vg=length(uv*vec2(.9/max(asp,.6),1.));col*=1.-.22*vg*vg;
+  gl_FragColor=vec4(col,1.);
+}`;
+function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);
+  if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(o));return o;}
+const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);
+if(!gl.getProgramParameter(pr,gl.LINK_STATUS)){console.error(gl.getProgramInfoLog(pr));document.getElementById('fail').style.display='flex';return;}
+gl.useProgram(pr);
+const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+const loc=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+const U={};['R','T','L','LC','SUN','ZEN','HOR','WALL','FLOOR','NIGHT','BP','BC','DISC'].forEach(n=>U[n]=gl.getUniformLocation(pr,n));
+
+let scale=1;
+function size(){const r=stage.getBoundingClientRect();let d=Math.min(window.devicePixelRatio||1,1.5)*scale;
+  if(r.width*r.height*d*d>1.5e6)d=Math.sqrt(1.5e6/(r.width*r.height));
+  const w=Math.max(2,Math.round(r.width*d)),h=Math.max(2,Math.round(r.height*d));
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;gl.viewport(0,0,w,h);}}
+addEventListener('resize',size);size();
+
+function dark(){const t=document.documentElement.getAttribute('data-theme');
+  if(t==='dark')return true;if(t==='light')return false;return matchMedia('(prefers-color-scheme: dark)').matches;}
+const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+const ss=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t);};
+function keys(k,x){ // piecewise colour ramp over sin(elevation)
+  if(x<=k[0][0])return k[0][1];
+  for(let i=1;i<k.length;i++)if(x<=k[i][0])return mix(k[i-1][1],k[i][1],ss(k[i-1][0],k[i][0],x));
+  return k[k.length-1][1];}
+const ZK=[[-.22,[.012,.022,.06]],[-.03,[.10,.16,.36]],[.09,[.26,.42,.74]],[.38,[.23,.45,.86]]];
+const HK=[[-.22,[.03,.045,.10]],[-.03,[.95,.46,.24]],[.09,[1.0,.74,.48]],[.38,[.74,.85,.96]]];
+const LAT=46*Math.PI/180;
+function sunAt(h,doy){
+  const dec=-23.44*Math.PI/180*Math.cos(2*Math.PI*(doy+10)/365);
+  const H=(h-12)*15*Math.PI/180;
+  const E=-Math.cos(dec)*Math.sin(H);
+  const N=Math.cos(LAT)*Math.sin(dec)-Math.sin(LAT)*Math.cos(dec)*Math.cos(H);
+  const Up=Math.sin(LAT)*Math.sin(dec)+Math.cos(LAT)*Math.cos(dec)*Math.cos(H);
+  return [N,Up,-E]; // the window wall faces south, east is the far wall
+}
+const RM=[2.2,2.8,3.0];
+function landing(L){ // where light through the middle of the window first lands
+  const o=[-2.2,1.6,-.7],d=[-L[0],-L[1],-L[2]];let t=1e9;
+  if(d[0]>1e-4)t=Math.min(t,(RM[0]-o[0])/d[0]);
+  if(d[1]<-1e-4)t=Math.min(t,(0-o[1])/d[1]);
+  if(d[2]>1e-4)t=Math.min(t,(RM[2]-o[2])/d[2]);
+  if(d[2]<-1e-4)t=Math.min(t,(-RM[2]-o[2])/d[2]);
+  t*=.97;return [o[0]+d[0]*t,o[1]+d[1]*t,o[2]+d[2]*t];}
+
+let off=-2.5,held=false,holdUntil=0,fixed=null,last=performance.now(),t0=last;
+const hh=document.getElementById('hh'),tag=document.getElementById('tag'),nowB=document.getElementById('now');
+function hourNow(){const d=new Date();return d.getHours()+d.getMinutes()/60+d.getSeconds()/3600;}
+function doyNow(){const d=new Date();return Math.floor((d-new Date(d.getFullYear(),0,0))/864e5);}
+let lastLabel='';
+function frame(now){
+  const dt=Math.min(.1,(now-last)/1000);last=now;
+  if(!held&&now>holdUntil)off+=(0-off)*(1-Math.exp(-dt*.75));
+  if(Math.abs(off)<.004&&!held)off=0;
+  let h=fixed!=null?fixed:hourNow()+off;h=((h%24)+24)%24;
+  const S=sunAt(h,doyNow()),s=S[1];
+  const dayF=ss(-.015,.1,s),moonF=ss(.08,.3,-s);
+  const sunC=mix([1,.42,.14],[1,.95,.86],ss(0,.42,s)).map(v=>v*3.4*dayF);
+  const moonC=[.20,.30,.55].map(v=>v*.55*moonF);
+  let L,LC;
+  if(dayF>0){L=S;LC=sunC;}else{L=[-S[0],-S[1],-S[2]];LC=moonC;}
+  const dk=dark();
+  const wall=dk?[.17,.27,.27]:[.83,.79,.71],floor=dk?[.22,.13,.08]:[.56,.38,.21];
+  const bp=landing(L),k=.3*Math.max(0,-L[0]);
+  const bc=[LC[0]*floor[0]*k*2.2,LC[1]*floor[1]*k*2.2,LC[2]*floor[2]*k*2.2];
+  size();
+  gl.uniform2f(U.R,cv.width,cv.height);gl.uniform1f(U.T,(now-t0)/1000);
+  gl.uniform3fv(U.L,L);gl.uniform3fv(U.LC,LC);gl.uniform3fv(U.SUN,L);
+  gl.uniform3fv(U.ZEN,keys(ZK,s));gl.uniform3fv(U.HOR,keys(HK,s));
+  gl.uniform3fv(U.WALL,wall);gl.uniform3fv(U.FLOOR,floor);
+  gl.uniform1f(U.NIGHT,1-ss(-.2,-.05,s));gl.uniform3fv(U.BP,bp);gl.uniform3fv(U.BC,bc);
+  gl.uniform1f(U.DISC,dayF>0?1:1.6);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  const m=Math.floor(h*60+.5)%1440,lab=String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+  const away=off!==0||fixed!=null;
+  if(lab+away!==lastLabel){lastLabel=lab+away;hh.textContent=lab;tag.textContent=away?'':'now';nowB.classList.toggle('on',held||Math.abs(off)>.3);}
+  state={h,s,off,L,LC};
+  requestAnimationFrame(frame);
+}
+let state={};
+let px=0;
+stage.addEventListener('pointerdown',e=>{held=true;px=e.clientX;try{stage.setPointerCapture(e.pointerId);}catch(_){}});
+stage.addEventListener('pointermove',e=>{if(!held)return;const w=stage.clientWidth||1;off+=(e.clientX-px)/w*10;px=e.clientX;
+  if(off>18)off-=24;if(off<-18)off+=24;});
+function up(){if(!held)return;held=false;holdUntil=performance.now()+6000;}
+stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
+nowB.addEventListener('click',()=>{holdUntil=0;held=false;});
+addEventListener('keydown',e=>{if(e.key==='ArrowRight'){off+=.25;holdUntil=performance.now()+6000;}
+  if(e.key==='ArrowLeft'){off-=.25;holdUntil=performance.now()+6000;}});
+window.__room={set(h){fixed=h;},state(){return state;}};
+requestAnimationFrame(frame);
+})();
+</script>
