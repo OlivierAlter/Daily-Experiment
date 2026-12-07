@@ -1,0 +1,9 @@
+{
+  "title": "A Room at This Hour",
+  "date": "2026-12-07",
+  "medium": "Light study, WebGL shader",
+  "summary": "An empty room with one window. The light falls where the sun really is, today, at your own hour, and at night the moon takes over. Drag sideways to move through the day, then let it drift back to now.",
+  "note": "The first piece that looks different every time you open it. Nothing is animated but the leaves outside, the rest is the slow movement of the day.",
+  "author": "Olivier",
+  "source": "https://claude.ai/artifact/V4H9o435UhRSYJhFPYd8NC"
+}
