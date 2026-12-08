@@ -1,0 +1,9 @@
+{
+  "title": "The Horizon Stays",
+  "date": "2026-12-08",
+  "medium": "Gyroscope, WebGL shader",
+  "summary": "Hold the phone up like a window and there is a sea behind it. Turn around to look around, and however you tilt the glass the horizon stays level with the real one. Without a sensor, the frame rocks on a slow swell and you drag to look.",
+  "note": "The first piece steered by the body, not the finger. Best on a phone, standing up; in the dark theme there is a moon and a lighthouse to find.",
+  "author": "Olivier",
+  "source": "https://claude.ai/artifact/L6gm6AdqGQ7Q2Q6Wn6JR5R"
+}
