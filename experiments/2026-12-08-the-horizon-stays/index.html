@@ -1,0 +1,224 @@
+<title>The Horizon Stays</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;1,400&family=IBM+Plex+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+:root{ --bg:#c9ccca; --ink:#141a1d; --halo:rgba(235,235,228,.9); }
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){ --bg:#05070c; --ink:#eef0f3; --halo:rgba(4,6,12,.9); }
+}
+:root[data-theme="dark"]{ --bg:#05070c; --ink:#eef0f3; --halo:rgba(4,6,12,.9); }
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);overflow:hidden;-webkit-font-smoothing:antialiased;
+  font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace;font-weight:400}
+#stage{position:fixed;inset:0;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+#stage:active{cursor:grabbing}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hud{position:absolute;left:0;right:0;pointer-events:none;display:flex;justify-content:space-between;align-items:baseline;gap:16px;
+  padding-left:max(18px,env(safe-area-inset-left));padding-right:max(18px,env(safe-area-inset-right));
+  color:var(--ink);text-shadow:0 0 12px var(--halo)}
+#top{top:0;padding-top:max(16px,env(safe-area-inset-top))}
+#bot{bottom:0;padding-bottom:max(16px,env(safe-area-inset-bottom));align-items:flex-end}
+h1{margin:0;font-family:"Cormorant Garamond",Georgia,serif;font-style:italic;font-weight:400;font-size:clamp(22px,3vw,30px);letter-spacing:.01em}
+#bearing{font-size:12px;letter-spacing:.16em;font-variant-numeric:tabular-nums;white-space:nowrap}
+#line{font-size:11.5px;line-height:1.55;letter-spacing:.03em;max-width:34ch;opacity:.85}
+#feel{pointer-events:auto;appearance:none;background:none;border:1px solid currentColor;border-radius:999px;color:inherit;
+  font:inherit;font-size:11.5px;letter-spacing:.08em;padding:9px 14px;cursor:pointer;white-space:nowrap;display:none}
+#feel.on{display:block}
+#feel:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+#fail{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:13px;padding:24px;text-align:center}
+</style>
+<div id="stage" role="img" aria-label="A sea and its horizon. However the phone is turned, the horizon stays level.">
+  <canvas id="c"></canvas>
+  <div class="hud" id="top"><h1>The Horizon Stays</h1><div id="bearing">---°</div></div>
+  <div class="hud" id="bot"><div id="line">Drag to look around.</div><button id="feel" type="button">let it feel the phone</button></div>
+  <div id="fail">This piece needs WebGL, which this browser has turned off.</div>
+</div>
+<script>
+(function(){
+const cv=document.getElementById('c'),stage=document.getElementById('stage');
+const gl=cv.getContext('webgl',{antialias:false,alpha:false,powerPreference:'high-performance'});
+if(!gl){document.getElementById('fail').style.display='flex';return;}
+const VS='attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
+const FS=`precision highp float;
+uniform vec2 R;uniform float T;uniform mat3 M;uniform float F;
+uniform vec3 S;uniform vec3 SC;uniform vec3 ZEN;uniform vec3 HOR;uniform vec3 DEEP;uniform float NIGHT;uniform float LAMP;
+float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float h31(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){return .5*vn(p)+.27*vn(p*2.03+3.1)+.15*vn(p*4.1+7.7)+.08*vn(p*8.3+1.3);}
+const float LAZ=2.2;
+vec3 sky(vec3 d,float soft){
+  float e=max(d.z,0.);
+  vec3 c=mix(HOR,ZEN,pow(e,.42));
+  float g=max(dot(d,S),0.);
+  c+=SC*(pow(g,6.)*.10+pow(g,48.)*.35);
+  c+=SC*smoothstep(1.-.00022*soft,1.-.00012*soft,g)*(NIGHT>.5?2.2:5.);
+  vec2 q=d.xy/(d.z+.12);
+  float cl=smoothstep(.46,.78,fbm(q*.55+vec2(T*.006,0.)))*smoothstep(.0,.16,d.z)*(1.-smoothstep(.5,.95,d.z));
+  vec3 cc=mix(HOR*1.05,SC*.5+HOR*.6,pow(g,3.));
+  c=mix(c,cc,cl*(NIGHT>.5?.35:.55));
+  if(NIGHT>.5&&soft<1.5){vec3 sp=d*140.;vec3 id=floor(sp);float h=h31(id);
+    float st=step(.986,h)*smoothstep(.45,.05,length(fract(sp)-.5));
+    c+=vec3(.85,.9,1.)*st*(.55+.45*sin(T*2.+h*90.))*smoothstep(.02,.2,d.z)*(1.-cl);}
+  return c;}
+float wave(vec2 p,float t,float fade){
+  float h=0.;
+  h+=.50*sin(dot(p,vec2(.10,.05))+t*.55);
+  h+=.32*sin(dot(p,vec2(-.07,.19))+t*.8+1.3);
+  h+=.20*sin(dot(p,vec2(.31,.23))+t*1.2+4.1)*fade;
+  h+=(.34*vn(p*.42+vec2(t*.22,t*.1))+.17*vn(p*1.1-vec2(t*.3,-t*.2)))*fade;
+  h+=.07*vn(p*3.3+vec2(-t*.5,t*.4))*fade*fade;
+  return h;}
+void main(){
+  vec2 uv=(gl_FragCoord.xy-.5*R)/min(R.x,R.y);
+  vec3 d=normalize(M*vec3(uv,-F));
+  vec3 col;
+  float az=atan(d.x,d.y);
+  if(d.z>0.){
+    col=sky(d,1.);
+    // a low headland and its lighthouse, far off
+    float da=az-LAZ;da=atan(sin(da),cos(da));
+    float land=.014*smoothstep(.34,.02,abs(da+.06))*(.6+.8*vn(vec2(az*40.,2.)));
+    float tower=step(abs(da),.0022)*step(d.z,.034);
+    if(d.z<land||tower>0.)col=mix(HOR*.25,vec3(.02,.025,.03),.7);
+    float ld=length(vec2(da,d.z-.035));
+    col+=vec3(1.,.86,.6)*LAMP*(.00012/(ld*ld+.00002)+.05*exp(-ld*22.));
+  }else{
+    float t=4./max(-d.z,1e-4);vec2 p=d.xy*t;float dist=length(p);
+    float fade=1./(1.+dist*.035);
+    float e=.12+dist*.012;
+    float h0=wave(p,T,fade);
+    vec3 n=normalize(vec3(-(wave(p+vec2(e,0.),T,fade)-h0)/e*fade,-(wave(p+vec2(0.,e),T,fade)-h0)/e*fade,1.));
+    vec3 r=reflect(d,n);r.z=abs(r.z)+.003;r=normalize(r);
+    float fr=.03+.97*pow(1.-max(dot(-d,n),0.),5.);
+    vec3 refl=sky(r,14.);
+    col=mix(DEEP*(.7+.5*h0*.3),refl,fr);
+    float gl=pow(max(dot(r,S),0.),260.);
+    col+=SC*gl*(NIGHT>.5?1.2:2.2);
+    // lamp path on the water
+    float da=az-LAZ;da=atan(sin(da),cos(da));
+    col+=vec3(1.,.86,.6)*LAMP*exp(-abs(da+n.x*.25)*38.)*exp(-dist*.004)*.22*fr*4.;
+    col=mix(col,HOR*.92,1.-exp(-dist*.0016));
+  }
+  col=1.-exp(-col*1.25);
+  col=pow(col,vec3(.4545));
+  col+=(h21(gl_FragCoord.xy+fract(T)*61.)-.5)*.035;
+  float vg=length(uv);col*=1.-.16*vg*vg;
+  gl_FragColor=vec4(col,1.);
+}`;
+function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);
+  if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(o));return o;}
+const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);
+if(!gl.getProgramParameter(pr,gl.LINK_STATUS)){console.error(gl.getProgramInfoLog(pr));document.getElementById('fail').style.display='flex';return;}
+gl.useProgram(pr);
+const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+const loc=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+const U={};['R','T','M','F','S','SC','ZEN','HOR','DEEP','NIGHT','LAMP'].forEach(n=>U[n]=gl.getUniformLocation(pr,n));
+
+function size(){const r=stage.getBoundingClientRect();let d=Math.min(window.devicePixelRatio||1,1.5);
+  if(r.width*r.height*d*d>1.1e6)d=Math.sqrt(1.1e6/(r.width*r.height));
+  const w=Math.max(2,Math.round(r.width*d)),h=Math.max(2,Math.round(r.height*d));
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;gl.viewport(0,0,w,h);}}
+addEventListener('resize',size);size();
+function dark(){const t=document.documentElement.getAttribute('data-theme');
+  if(t==='dark')return true;if(t==='light')return false;return matchMedia('(prefers-color-scheme: dark)').matches;}
+
+const D=Math.PI/180;
+// column-major: device x (screen right), device y (screen up), device z (out of the glass), in world east/north/up
+function fromEuler(a,be,g){
+  const cA=Math.cos(a),sA=Math.sin(a),cB=Math.cos(be),sB=Math.sin(be),cG=Math.cos(g),sG=Math.sin(g);
+  return [cA*cG-sA*sB*sG, cG*sA+cA*sB*sG, -cB*sG,
+          -cB*sA, cA*cB, sB,
+          cG*sA*sB+cA*sG, sA*sG-cA*cG*sB, cB*cG];}
+function fromLook(yaw,pitch,roll){
+  const f=[Math.sin(yaw)*Math.cos(pitch),Math.cos(yaw)*Math.cos(pitch),Math.sin(pitch)];
+  const r0=[Math.cos(yaw),-Math.sin(yaw),0];
+  const u0=[r0[1]*f[2]-r0[2]*f[1],r0[2]*f[0]-r0[0]*f[2],r0[0]*f[1]-r0[1]*f[0]];
+  const c=Math.cos(roll),s=Math.sin(roll);
+  return [r0[0]*c+u0[0]*s,r0[1]*c+u0[1]*s,r0[2]*c+u0[2]*s,
+          -r0[0]*s+u0[0]*c,-r0[1]*s+u0[1]*c,-r0[2]*s+u0[2]*c,
+          -f[0],-f[1],-f[2]];}
+function screenTurn(m){ // account for a page shown in landscape
+  const a=((screen.orientation&&screen.orientation.angle)||window.orientation||0)*D;if(!a)return m;
+  const c=Math.cos(a),s=Math.sin(a),o=m.slice();
+  for(let i=0;i<3;i++){o[i]=m[i]*c-m[3+i]*s;o[3+i]=m[i]*s+m[3+i]*c;}
+  return o;}
+
+let yaw=1.25,pitch=.02,roll=0,frozen=null;
+let sensor=null,sensorAt=0,asked=false;
+let cur=fromLook(yaw,pitch,0);
+const line=document.getElementById('line'),feel=document.getElementById('feel'),bearing=document.getElementById('bearing');
+function onOri(e){
+  if(e.alpha==null||e.beta==null||e.gamma==null)return;
+  sensor=screenTurn(fromEuler(e.alpha*D,e.beta*D,e.gamma*D));
+  if(!sensorAt){feel.classList.remove('on');line.textContent='Turn around. Tilt it. The horizon stays where it is.';}
+  sensorAt=performance.now();}
+addEventListener('deviceorientation',onOri);
+const touch=matchMedia('(pointer: coarse)').matches;
+const needAsk=typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function';
+if(touch){line.textContent='Hold the phone up like a window, or drag to look around.';
+  if(needAsk)feel.classList.add('on');
+  else setTimeout(()=>{if(!sensorAt)line.textContent='No motion reaches this page here. Drag to look around.';},2500);}
+feel.addEventListener('click',()=>{
+  if(asked)return;asked=true;
+  let p;try{p=DeviceOrientationEvent.requestPermission();}catch(_){p=Promise.reject();}
+  p.then(s=>{feel.classList.remove('on');
+    if(s!=='granted')line.textContent='Motion was not allowed. Drag to look around.';
+    else setTimeout(()=>{if(!sensorAt)line.textContent='No motion reaches this page here. Drag to look around.';},2500);
+  }).catch(()=>{feel.classList.remove('on');line.textContent='No motion reaches this page here. Drag to look around.';});
+});
+
+let held=false,px=0,py=0,idleFrom=0;
+stage.addEventListener('pointerdown',e=>{if(e.target===feel)return;held=true;px=e.clientX;py=e.clientY;try{stage.setPointerCapture(e.pointerId);}catch(_){}});
+stage.addEventListener('pointermove',e=>{if(!held)return;const k=2.2/Math.min(stage.clientWidth,stage.clientHeight);
+  yaw-=(e.clientX-px)*k;pitch+=(e.clientY-py)*k;pitch=Math.max(-1.2,Math.min(1.3,pitch));px=e.clientX;py=e.clientY;});
+const up=()=>{held=false;idleFrom=performance.now();};
+stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
+addEventListener('keydown',e=>{const s=.06;if(e.key==='ArrowLeft')yaw-=s;if(e.key==='ArrowRight')yaw+=s;
+  if(e.key==='ArrowUp')pitch=Math.min(1.3,pitch+s);if(e.key==='ArrowDown')pitch=Math.max(-1.2,pitch-s);idleFrom=performance.now();});
+
+const NAMES=['N','NE','E','SE','S','SW','W','NW'];
+let last=performance.now(),t0=last,lastB='';
+function frame(now){
+  const dt=Math.min(.1,(now-last)/1000);last=now;const T=(now-t0)/1000;
+  let target;
+  const live=sensor&&now-sensorAt<1500;
+  if(frozen)target=fromLook(frozen[0],frozen[1],frozen[2]);
+  else if(live)target=sensor;
+  else{ // no sensor: a slow swell rocks the frame, the way a deck does
+    if(!held&&now-idleFrom>2500)yaw+=dt*.012;
+    roll=.075*Math.sin(T*.47)+.035*Math.sin(T*.83+1.);
+    target=fromLook(yaw,pitch+.022*Math.sin(T*.38+.7),roll);}
+  const k=frozen?1:1-Math.exp(-dt*(live?18:9));
+  for(let i=0;i<9;i++)cur[i]+=(target[i]-cur[i])*k;
+  size();
+  const dk=dark();
+  const az=dk?3.35:.55,el=dk?.42:.16;
+  const S=[Math.sin(az)*Math.cos(el),Math.cos(az)*Math.cos(el),Math.sin(el)];
+  gl.uniform2f(U.R,cv.width,cv.height);gl.uniform1f(U.T,T);
+  gl.uniformMatrix3fv(U.M,false,cur);gl.uniform1f(U.F,1.05);
+  gl.uniform3fv(U.S,S);
+  gl.uniform3fv(U.SC,dk?[.55,.62,.8]:[1.5,1.12,.74]);
+  gl.uniform3fv(U.ZEN,dk?[.006,.011,.03]:[.36,.44,.52]);
+  gl.uniform3fv(U.HOR,dk?[.035,.05,.085]:[.80,.76,.70]);
+  gl.uniform3fv(U.DEEP,dk?[.004,.009,.016]:[.07,.12,.14]);
+  gl.uniform1f(U.NIGHT,dk?1:0);
+  const ph=(T%7)/7,flash=Math.exp(-Math.pow((ph-.5)*26,2));
+  gl.uniform1f(U.LAMP,dk?.12+1.6*flash:.02+.25*flash);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  // where the glass is pointing
+  const fx=-cur[6],fy=-cur[7],fz=-cur[8];
+  let lab;
+  if(Math.abs(fz)>.93)lab=fz>0?'zenith':'the deep';
+  else{let bd=Math.atan2(fx,fy)/D;bd=((Math.round(bd)%360)+360)%360;
+    lab=String(bd).padStart(3,'0')+'° '+NAMES[Math.round(bd/45)%8];}
+  if(lab!==lastB){lastB=lab;bearing.textContent=lab;}
+  requestAnimationFrame(frame);
+}
+window.__hz={look(y,p,r){frozen=[y,p,r];},free(){frozen=null;},state(){return {cur:cur.slice(),sensor:!!sensorAt,line:line.textContent,bearing:bearing.textContent};}};
+requestAnimationFrame(frame);
+})();
+</script>
