@@ -1,0 +1,87 @@
+<title>Two Sheets</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{ --paper:#f1ece0; --a:#15130f; --b:#1b2fd0; --ink:#15130f; --blend:multiply; --chip:rgba(241,236,224,.92); }
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){ --paper:#0b0b0d; --a:#efe9dc; --b:#ff5a36; --ink:#efe9dc; --blend:screen; --chip:rgba(11,11,13,.9); }
+}
+:root[data-theme="dark"]{ --paper:#0b0b0d; --a:#efe9dc; --b:#ff5a36; --ink:#efe9dc; --blend:screen; --chip:rgba(11,11,13,.9); }
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);overflow:hidden;font-family:"Archivo",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+#stage{position:fixed;inset:0;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;background:var(--paper)}
+#stage:active{cursor:grabbing}
+svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+#A{color:var(--a)} #B{color:var(--b);mix-blend-mode:var(--blend)}
+.hud{position:absolute;left:0;right:0;display:flex;justify-content:space-between;align-items:center;gap:12px;pointer-events:none;
+  padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+#top{top:0;padding-top:max(14px,env(safe-area-inset-top))}
+#bot{bottom:0;padding-bottom:max(14px,env(safe-area-inset-bottom))}
+.chip{background:var(--chip);padding:7px 11px 6px;font-size:12px;letter-spacing:.09em;text-transform:uppercase;font-weight:600;font-stretch:88%;line-height:1.2}
+h1{margin:0;font-size:15px;font-weight:800;font-stretch:120%;letter-spacing:.12em}
+button.chip{pointer-events:auto;appearance:none;border:0;color:inherit;font-family:inherit;cursor:pointer}
+button.chip:focus-visible{outline:2px solid var(--b);outline-offset:2px}
+#hint{font-weight:400;text-transform:none;letter-spacing:.02em;max-width:26ch}
+</style>
+<div id="stage" role="img" aria-label="Two sheets of ruled lines, one sliding over the other, making moiré patterns.">
+  <svg viewBox="-500 -500 1000 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g id="A"></g><g id="B"></g></svg>
+  <div class="hud" id="top"><h1 class="chip">Two Sheets</h1><div class="chip" id="name"></div></div>
+  <div class="hud" id="bot"><div class="chip" id="hint">Slide the top sheet. Twist with two fingers, or scroll, to turn it.</div><button class="chip" id="next" type="button">Other sheets</button></div>
+</div>
+<script>
+(function(){
+const NS='http://www.w3.org/2000/svg',A=document.getElementById('A'),B=document.getElementById('B'),stage=document.getElementById('stage');
+const E=1150;
+function path(d,w){const p=document.createElementNS(NS,'path');p.setAttribute('d',d);p.setAttribute('fill','none');p.setAttribute('stroke','currentColor');p.setAttribute('stroke-width',w);return p;}
+const make={
+  circles(g,s){let d='';for(let r=s;r<E;r+=s)d+=`M${r} 0A${r} ${r} 0 1 0 ${-r} 0A${r} ${r} 0 1 0 ${r} 0`;g.appendChild(path(d,s/2));},
+  lines(g,s){let d='';for(let x=-E;x<=E;x+=s)d+=`M${x} ${-E}V${E}`;g.appendChild(path(d,s/2));},
+  rays(g,n){let d='';const p=document.createElementNS(NS,'path');
+    for(let i=0;i<n;i++){const a0=i/n*2*Math.PI,a1=(i+.5)/n*2*Math.PI;
+      d+=`M0 0L${(E*1.5*Math.cos(a0)).toFixed(1)} ${(E*1.5*Math.sin(a0)).toFixed(1)}L${(E*1.5*Math.cos(a1)).toFixed(1)} ${(E*1.5*Math.sin(a1)).toFixed(1)}Z`;}
+    p.setAttribute('d',d);p.setAttribute('fill','currentColor');g.appendChild(p);},
+  waves(g,s){let d='';for(let y=-E;y<=E;y+=s){d+=`M${-E} ${y}`;for(let x=-E;x<=E;x+=20)d+=`L${x} ${(y+34*Math.sin(x*.0125)).toFixed(1)}`;}g.appendChild(path(d,s/2));},
+  dots(g,s){let d='';const h=s*.866;let row=0;for(let y=-E;y<=E;y+=h,row++)for(let x=-E+(row%2)*s/2;x<=E;x+=s)d+=`M${x.toFixed(1)} ${y.toFixed(1)}h.01`;
+    const p=path(d,s*.56);p.setAttribute('stroke-linecap','round');g.appendChild(p);}
+};
+const PAIRS=[
+  {name:'Rings on rings',a:['circles',13],b:['circles',13],x:46,y:8,r:0,dr:0,amp:60},
+  {name:'Rules on rules',a:['lines',11],b:['lines',11.6],x:0,y:0,r:3.2,dr:2.6,amp:30},
+  {name:'Rays on rays',a:['rays',150],b:['rays',150],x:30,y:-14,r:0,dr:1,amp:46},
+  {name:'Waves on waves',a:['waves',12],b:['waves',12],x:8,y:5,r:2.4,dr:2,amp:40},
+  {name:'Dots on dots',a:['dots',17],b:['dots',17],x:0,y:0,r:4,dr:3.5,amp:24},
+  {name:'Rules on rings',a:['circles',13],b:['lines',13],x:0,y:0,r:0,dr:8,amp:70}
+];
+let idx=0,ox=0,oy=0,rot=0,P=PAIRS[0],frozen=false;
+const nameEl=document.getElementById('name');
+function load(i){idx=(i+PAIRS.length)%PAIRS.length;P=PAIRS[idx];A.textContent='';B.textContent='';
+  make[P.a[0]](A,P.a[1]);make[P.b[0]](B,P.b[1]);ox=P.x;oy=P.y;rot=P.r;nameEl.textContent=P.name;tHold=-1e9;}
+const pts=new Map();let tHold=-1e9,t0=performance.now(),tShift=0,lastAng=null;
+function unit(){const r=stage.getBoundingClientRect();return 1000/Math.max(r.width,r.height);}
+stage.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;pts.set(e.pointerId,[e.clientX,e.clientY]);lastAng=null;try{stage.setPointerCapture(e.pointerId);}catch(_){}});
+stage.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p)return;const u=unit();
+  if(pts.size===1){ox+=(e.clientX-p[0])*u;oy+=(e.clientY-p[1])*u;}
+  p[0]=e.clientX;p[1]=e.clientY;
+  if(pts.size>=2){const [a,b]=[...pts.values()];const ang=Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI;
+    if(lastAng!=null){let d=ang-lastAng;if(d>180)d-=360;if(d<-180)d+=360;rot+=d;}lastAng=ang;}
+  ox=Math.max(-420,Math.min(420,ox));oy=Math.max(-420,Math.min(420,oy));});
+function up(e){pts.delete(e.pointerId);lastAng=null;if(!pts.size)tHold=performance.now();}
+stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
+stage.addEventListener('wheel',e=>{e.preventDefault();rot+=e.deltaY*.012;tHold=performance.now();},{passive:false});
+addEventListener('keydown',e=>{const s=e.shiftKey?1:4;let k=true;
+  if(e.key==='ArrowLeft')ox-=s;else if(e.key==='ArrowRight')ox+=s;else if(e.key==='ArrowUp')oy-=s;else if(e.key==='ArrowDown')oy+=s;
+  else if(e.key==='['||e.key===',')rot-=.5;else if(e.key===']'||e.key==='.')rot+=.5;else k=false;if(k)tHold=performance.now();});
+document.getElementById('next').addEventListener('click',()=>load(idx+1));
+let drift=0,last=performance.now(),ph=0;
+function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;
+  const want=(pts.size||now-tHold<1200)?0:1;drift+=(want-drift)*(1-Math.exp(-dt*1.6));
+  if(!frozen)ph+=dt*drift;
+  const x=ox+P.amp*Math.sin(ph*.21)*drift,y=oy+P.amp*.7*Math.sin(ph*.16+1.1)*drift,r=rot+P.dr*Math.sin(ph*.11+.5)*drift;
+  B.setAttribute('transform',`translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${r.toFixed(3)})`);
+  requestAnimationFrame(frame);}
+window.__ts={load,freeze(v){frozen=v;},state(){return {idx,ox,oy,rot,name:nameEl.textContent};}};
+load(0);requestAnimationFrame(frame);
+})();
+</script>
