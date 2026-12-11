@@ -1,0 +1,9 @@
+{
+  "title": "Breath",
+  "date": "2026-12-11",
+  "medium": "Microphone, Canvas 2D",
+  "summary": "A dandelion clock. Allow the microphone and blow on your phone: a soft breath takes a few seeds, a hard one strips it bare, and it grows back. Without a microphone, drag across the flower to blow on it.",
+  "note": "The first piece that listens. Only the loudness of the air is used, nothing is recorded. The microphone needs the full-screen view.",
+  "author": "Olivier",
+  "source": "https://claude.ai/artifact/YMePdyy9c8rb2EbJh319Gh"
+}
