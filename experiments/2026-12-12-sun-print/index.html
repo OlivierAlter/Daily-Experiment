@@ -1,0 +1,157 @@
+<title>Sun Print</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Spectral:ital,wght@0,400;1,400&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{ --bg:#d9d2c3; --ink:#27323d; --dim:#5d6468; --line:#27323d; }
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){ --bg:#14161a; --ink:#e9e4d6; --dim:#9a988d; --line:#e9e4d6; }
+}
+:root[data-theme="dark"]{ --bg:#14161a; --ink:#e9e4d6; --dim:#9a988d; --line:#e9e4d6; }
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);overflow:hidden;font-family:"Spline Sans Mono",ui-monospace,Menlo,monospace;-webkit-font-smoothing:antialiased}
+#wrap{position:fixed;inset:0;display:flex;flex-direction:column;
+  padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-bottom:6px}
+h1{margin:0;font-family:"Spectral",Georgia,serif;font-style:italic;font-weight:400;font-size:clamp(24px,3vw,30px)}
+#phase{font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+#stage{position:relative;flex:1;min-height:0;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+footer{display:flex;justify-content:space-between;align-items:center;gap:14px;padding-top:8px;min-height:46px}
+#line{font-size:12px;line-height:1.5;color:var(--dim);max-width:34ch}
+#act{appearance:none;background:none;border:1px solid var(--line);border-radius:2px;color:var(--ink);font:inherit;font-weight:500;font-size:12px;letter-spacing:.1em;text-transform:uppercase;
+  padding:11px 14px;cursor:pointer;white-space:nowrap}
+#act:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+#act:disabled{opacity:.35;cursor:default}
+</style>
+<div id="wrap">
+  <header><h1>Sun Print</h1><div id="phase">in the sun</div></header>
+  <div id="stage" role="img" aria-label="A sheet of sensitised paper with leaves laid on it. It exposes in the sun, then is washed to a blue print with white shadows of the leaves."><canvas id="c"></canvas></div>
+  <footer><div id="line">The paper is exposing. Move the leaves while it does and they leave ghosts.</div><button id="act" type="button">Wash now</button></footer>
+</div>
+<script>
+(function(){
+const cv=document.getElementById('c'),stage=document.getElementById('stage'),X=cv.getContext('2d');
+const phaseEl=document.getElementById('phase'),lineEl=document.getElementById('line'),act=document.getElementById('act');
+const PW=300,PH=400,NP=PW*PH,FULL=20,EXPOSE=24,TAU=Math.PI*2,R=Math.random;
+const mask=document.createElement('canvas');mask.width=PW;mask.height=PH;const M=mask.getContext('2d',{willReadFrequently:true});
+const out=document.createElement('canvas');out.width=PW;out.height=PH;const O=out.getContext('2d');const img=O.createImageData(PW,PH);
+const expo=new Float32Array(NP),coat=new Float32Array(NP),tex=new Float32Array(NP);
+let W=0,H=0,D=1,px0=0,py0=0,S=1,objs=[],phase='expose',tPhase=0,washY=0,dry=0,grab=null,showA=1;
+function hash(x,y){let h=Math.sin(x*127.1+y*311.7)*43758.5453;return h-Math.floor(h);}
+function vnoise(x,y){const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);
+  return (hash(xi,yi)*(1-u)+hash(xi+1,yi)*u)*(1-v)+(hash(xi,yi+1)*(1-u)+hash(xi+1,yi+1)*u)*v;}
+function newSheet(){
+  const sd=R()*100;
+  for(let y=0;y<PH;y++)for(let x=0;x<PW;x++){const i=y*PW+x;
+    // the sensitiser is brushed on: ragged, streaky edges, bare paper beyond
+    const ex=Math.min(x,PW-1-x),ey=Math.min(y,PH-1-y);
+    const rag=18+14*vnoise(x*.02+sd,y*.35+sd)+7*vnoise(x*.4+sd,y*.03);
+    const ragY=16+12*vnoise(x*.3+sd*2,y*.02+sd)+6*vnoise(x*.05,y*.5+sd);
+    const c=Math.min((ex-rag)/5,(ey-ragY)/5);
+    coat[i]=Math.max(0,Math.min(1,c))*(.9+.1*vnoise(x*.03+sd,y*.6));
+    tex[i]=.955+.07*vnoise(x*.9+sd,y*.9)+.03*(hash(x+sd,y)-.5);expo[i]=0;}
+  const kinds=['fern','eucalyptus','ginkgo','leaf','grass','fern','leaf'];
+  objs=kinds.map((k,i)=>({k,x:PW*(.2+.6*R()),y:PH*(.16+.68*R()),r:(R()-.5)*2.4+(k==='grass'?0:0),sz:k==='fern'?(i?120:185):k==='grass'?190:k==='eucalyptus'?170:k==='ginkgo'?78:92,drop:1+i*.12,seed:R()*10}));
+  // spread them so they overlap less
+  for(let it=0;it<40;it++)for(const a of objs)for(const b of objs){if(a===b)continue;const dx=a.x-b.x,dy=a.y-b.y,d=Math.hypot(dx,dy)||1,m=(a.sz+b.sz)*.2;
+    if(d<m){a.x+=dx/d*(m-d)*.3;a.y+=dy/d*(m-d)*.3;}a.x=Math.max(PW*.16,Math.min(PW*.84,a.x));a.y=Math.max(PH*.14,Math.min(PH*.86,a.y));}
+  phase='expose';tPhase=0;washY=0;dry=0;showA=1;setUI();
+}
+// ---- the things laid on the paper, in a unit box, pointing up
+function leafPath(c,len,wid){c.beginPath();c.moveTo(0,0);c.bezierCurveTo(wid,-len*.25,wid*.9,-len*.75,0,-len);c.bezierCurveTo(-wid*.9,-len*.75,-wid,-len*.25,0,0);c.closePath();}
+function shape(c,o,body,vein,alphaBody){
+  c.save();c.translate(o.x,o.y);c.rotate(o.r);c.scale(o.sz,o.sz);c.lineCap='round';c.lineJoin='round';
+  const B=a=>{c.globalAlpha=a;c.fillStyle=body;c.strokeStyle=body;},V=()=>{c.globalAlpha=1;c.strokeStyle=vein;c.fillStyle=vein;};
+  if(o.k==='fern'){
+    V();c.lineWidth=.012;c.beginPath();c.moveTo(0,.5);c.quadraticCurveTo(.05,0,0,-.5);c.stroke();
+    B(1);for(let i=0;i<17;i++){const t=i/16,y=.34-t*.82,len=.26*Math.sin(Math.PI*(.12+t*.86))*(1-t*.25),xo=.05*(1-(2*(.5-y)-1)**2)*.0;
+      for(const sd of [-1,1]){c.save();c.translate(.02*Math.sin((y+.5)*3)*0+xo,y);c.rotate(sd*(1.15-t*.25));leafPath(c,len,len*.2);c.fill();c.restore();}}
+  }else if(o.k==='eucalyptus'){
+    V();c.lineWidth=.011;c.beginPath();c.moveTo(0,.5);c.quadraticCurveTo(-.06,0,.02,-.48);c.stroke();
+    for(let i=0;i<8;i++){const t=i/7,y=.36-t*.8,r=.085*(1-t*.45),xs=-.06*Math.sin(t*Math.PI)*.6;
+      for(const sd of [-1,1]){const cx=xs+sd*(r*.95),cy=y+sd*.012;B(alphaBody);c.beginPath();c.ellipse(cx,cy,r,r*.86,sd*.5,0,TAU);c.fill();
+        V();c.lineWidth=.006;c.beginPath();c.moveTo(xs,y+.03);c.lineTo(cx+sd*r*.6,cy-r*.3);c.stroke();}}
+  }else if(o.k==='ginkgo'){
+    V();c.lineWidth=.022;c.beginPath();c.moveTo(0,.5);c.quadraticCurveTo(.04,.25,0,.05);c.stroke();
+    B(alphaBody);c.beginPath();c.moveTo(0,.06);
+    for(let i=0;i<=24;i++){const a=-Math.PI/2+(i/24-.5)*2.5,rr=.5*(1+.05*Math.sin(i*2.1+o.seed))*(Math.abs(i-12)<1.2?.72:1);c.lineTo(Math.cos(a)*rr,.06+Math.sin(a)*rr);}
+    c.closePath();c.fill();
+    V();c.lineWidth=.005;for(let i=0;i<=22;i++){const a=-Math.PI/2+(i/22-.5)*2.4;c.beginPath();c.moveTo(0,.06);c.lineTo(Math.cos(a)*.46,.06+Math.sin(a)*.46);c.stroke();}
+  }else if(o.k==='leaf'){
+    c.translate(0,.5);B(alphaBody);leafPath(c,.95,.3);c.fill();
+    V();c.lineWidth=.014;c.beginPath();c.moveTo(0,.08);c.lineTo(0,-.93);c.stroke();c.lineWidth=.007;
+    for(let i=1;i<9;i++){const y=-i*.1,w=.27*Math.sin(Math.PI*i/9.6);for(const sd of [-1,1]){c.beginPath();c.moveTo(0,y);c.quadraticCurveTo(sd*w*.5,y-.05,sd*w,y-.11);c.stroke();}}
+  }else{ // grass with a seed head
+    V();c.lineWidth=.008;c.beginPath();c.moveTo(0,.5);c.quadraticCurveTo(.05,.1,-.02,-.2);c.stroke();
+    B(1);for(let i=0;i<22;i++){const t=i/21,y=-.2-t*.3,sd=i%2?1:-1,l=.07*(1-t*.5);c.save();c.translate(-.02+.02*t,y);c.rotate(sd*(.55-t*.2));leafPath(c,l,l*.33);c.fill();c.restore();}
+    B(1);c.lineWidth=.02;c.save();c.translate(.02,.28);c.rotate(.5);leafPath(c,.32,.02);c.fill();c.restore();
+  }
+  c.restore();
+}
+function size(){const r=stage.getBoundingClientRect();D=Math.min(window.devicePixelRatio||1,2);
+  W=Math.max(2,Math.round(r.width*D));H=Math.max(2,Math.round(r.height*D));cv.width=W;cv.height=H;
+  S=Math.min(W*.94/PW,H*.96/PH);px0=(W-PW*S)/2;py0=(H-PH*S)/2;}
+function dark(){const t=document.documentElement.getAttribute('data-theme');
+  if(t==='dark')return true;if(t==='light')return false;return matchMedia('(prefers-color-scheme: dark)').matches;}
+function setUI(){
+  if(phase==='expose'){act.textContent='Wash now';act.disabled=false;lineEl.textContent='The paper is exposing. Move the leaves while it does and they leave ghosts.';}
+  else if(phase==='wash'){act.disabled=true;phaseEl.textContent='in the water';lineEl.textContent='Water takes what the light did not fix. The rest turns blue.';}
+  else{act.textContent='New sheet';act.disabled=false;phaseEl.textContent='dry';lineEl.textContent='Where a leaf lay the paper stayed white. Where it lay for a while, pale blue.';}
+}
+function accumulate(dt){
+  M.globalAlpha=1;M.fillStyle='#fff';M.fillRect(0,0,PW,PH);
+  for(const o of objs)shape(M,o,'#000','#000',.62);
+  const d=M.getImageData(0,0,PW,PH).data;
+  for(let i=0;i<NP;i++)expo[i]+=dt*d[i*4]/255;
+}
+function compose(now){
+  const d=img.data,wl=washY;
+  for(let y=0;y<PH;y++){for(let x=0;x<PW;x++){const i=y*PW+x,c=coat[i],tx=tex[i];
+    const t=Math.min(1,expo[i]/FULL);let r,g,b;
+    const washed=phase==='done'||(phase==='wash'&&y<wl+5*Math.sin(x*.06+now*.004)+3*Math.sin(x*.17));
+    if(!washed){const k=Math.pow(t,.7);r=206+(94-206)*k;g=207+(108-207)*k;b=122+(116-122)*k;}
+    else{const k=Math.pow(t,.78)*(.86+.14*dry),a=Math.min(1,k*2),e=Math.max(0,k*2-1);
+      r=243+(86-243)*a;g=239+(138-239)*a;b=226+(176-226)*a;r+=(14-r)*e;g+=(50-g)*e;b+=(94-b)*e;}
+    r=243+(r-243)*c;g=239+(g-239)*c;b=226+(b-226)*c;
+    const j=i*4;d[j]=r*tx;d[j+1]=g*tx;d[j+2]=b*tx;d[j+3]=255;}}
+  O.putImageData(img,0,0);
+}
+function draw(now){
+  const dk=dark();X.setTransform(1,0,0,1,0,0);X.clearRect(0,0,W,H);
+  // the paper and its shadow on the table
+  X.save();X.shadowColor=dk?'rgba(0,0,0,.6)':'rgba(60,45,25,.28)';X.shadowBlur=22*D;X.shadowOffsetY=7*D;X.fillStyle='#f3efe2';X.fillRect(px0,py0,PW*S,PH*S);X.restore();
+  X.imageSmoothingEnabled=true;X.imageSmoothingQuality='high';X.drawImage(out,px0,py0,PW*S,PH*S);
+  if(showA>0.01){X.save();X.beginPath();X.rect(0,0,W,H);X.clip();X.translate(px0,py0);X.scale(S,S);
+    for(const o of objs){const lift=o===grab?1:0,dp=Math.max(0,o.drop);
+      X.save();X.globalAlpha=1;X.shadowColor='rgba(20,24,16,.45)';X.shadowBlur=(3+lift*9+dp*14)*D;X.shadowOffsetX=(1+lift*4+dp*8)*D;X.shadowOffsetY=(2+lift*6+dp*12)*D;
+      const oo=dp>0?{...o,sz:o.sz*(1+dp*.12)}:o;
+      X.globalAlpha=showA;shape(X,oo,o.k==='grass'?'#6f6a3a':o.k==='ginkgo'?'#8a8a3a':'#3f5a35','#2c3c25',.9);X.restore();}
+    X.restore();}
+}
+function step(dt,now){
+  tPhase+=dt;
+  for(const o of objs)if(o.drop>0)o.drop=Math.max(0,o.drop-dt*2.2);
+  if(phase==='expose'){accumulate(dt);const left=Math.max(0,Math.ceil(EXPOSE-tPhase));phaseEl.textContent='in the sun · '+String(left).padStart(2,'0')+' s';
+    if(tPhase>=EXPOSE)toWash();}
+  else if(phase==='wash'){showA=Math.max(0,showA-dt*2.4);washY+=dt*PH/2.8;if(washY>PH+12){phase='done';tPhase=0;setUI();}}
+  else{dry=Math.min(1,dry+dt*.35);if(tPhase>40&&!held)newSheet();}
+}
+function toWash(){if(phase!=='expose')return;phase='wash';tPhase=0;washY=-10;grab=null;setUI();}
+act.addEventListener('click',()=>{if(phase==='expose')toWash();else if(phase==='done')newSheet();});
+let held=false,gx=0,gy=0;
+function toPaper(e){const r=stage.getBoundingClientRect();return [((e.clientX-r.left)*D-px0)/S,((e.clientY-r.top)*D-py0)/S];}
+stage.addEventListener('pointerdown',e=>{held=true;if(phase!=='expose')return;const [x,y]=toPaper(e);let best=null,bd=1e9;
+  for(const o of objs){const d=Math.hypot(o.x-x,o.y-y);if(d<o.sz*.42&&d<bd){bd=d;best=o;}}
+  if(best){grab=best;gx=best.x-x;gy=best.y-y;objs.splice(objs.indexOf(best),1);objs.push(best);stage.style.cursor='grabbing';try{stage.setPointerCapture(e.pointerId);}catch(_){}}});
+stage.addEventListener('pointermove',e=>{if(!grab)return;const [x,y]=toPaper(e);grab.x=Math.max(-20,Math.min(PW+20,x+gx));grab.y=Math.max(-20,Math.min(PH+20,y+gy));});
+const up=()=>{held=false;grab=null;stage.style.cursor='';};stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
+let last=performance.now(),acc=0;
+function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;step(dt,now);compose(now);draw(now);requestAnimationFrame(frame);}
+let rz=0;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(size,120);});
+window.__sp={skip(s){for(let i=0;i<s*10;i++){if(phase==='expose'){accumulate(.1);tPhase+=.1;}}},wash(){toWash();},finish(){toWash();washY=PH+20;showA=0;dry=1;},
+  state(){let m=0;for(let i=0;i<NP;i+=97)m+=expo[i];return {phase,t:+tPhase.toFixed(1),mean:+(m/(NP/97)).toFixed(2),objs:objs.map(o=>[o.k,Math.round(o.x),Math.round(o.y)])};}};
+size();newSheet();requestAnimationFrame(frame);
+})();
+</script>
