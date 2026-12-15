@@ -1,0 +1,185 @@
+<title>House, Never Built</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Architects+Daughter&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#eceee6; --paper2:#dfe2d8; --ink:#1f47a3; --faint:rgba(31,71,163,.13); --hot:#c8352b; --fold:rgba(31,71,163,.07);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --paper:#14438d; --paper2:#0b2c66; --ink:#e9f1ff; --faint:rgba(233,241,255,.11); --hot:#ffd95e; --fold:rgba(255,255,255,.05);
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#14438d; --paper2:#0b2c66; --ink:#e9f1ff; --faint:rgba(233,241,255,.11); --hot:#ffd95e; --fold:rgba(255,255,255,.05);
+}
+html,body{margin:0;height:100%;overflow:hidden}
+body{
+  background:var(--paper2);
+  background-image:
+    linear-gradient(90deg,transparent calc(50% - 1px),var(--fold) 50%,transparent calc(50% + 1px)),
+    linear-gradient(0deg,transparent calc(50% - 1px),var(--fold) 50%,transparent calc(50% + 1px)),
+    radial-gradient(90% 70% at 30% 25%,var(--paper),transparent 70%),
+    radial-gradient(80% 70% at 75% 80%,var(--paper),transparent 75%);
+  color:var(--ink);font-family:"Architects Daughter","Comic Sans MS",cursive;
+  -webkit-user-select:none;user-select:none;
+}
+#frame{position:fixed;inset:calc(6px + env(safe-area-inset-top)) calc(6px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left));border:1.5px solid var(--ink);pointer-events:none;opacity:.8}
+svg{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.s{fill:none;stroke:var(--ink);stroke-linecap:square}
+.hot{stroke:var(--hot)}
+.grid{stroke:var(--faint)}
+text{fill:var(--ink);font-family:"Architects Daughter","Comic Sans MS",cursive;text-anchor:middle;letter-spacing:.04em}
+svg.draw .s{stroke-dasharray:1;stroke-dashoffset:1;animation:dr .75s ease-out forwards}
+svg.draw text{opacity:0;animation:fd .6s ease forwards}
+svg.draw .grid{animation-duration:1.4s}
+@keyframes dr{to{stroke-dashoffset:0}}
+@keyframes fd{to{opacity:1}}
+#hint{position:fixed;top:calc(18px + env(safe-area-inset-top));left:calc(20px + env(safe-area-inset-left));font-size:13px;letter-spacing:.08em;pointer-events:none;opacity:.85}
+#tb{position:fixed;right:calc(6px + env(safe-area-inset-right));bottom:calc(6px + env(safe-area-inset-bottom));
+  display:grid;grid-template-columns:auto auto;border:1.5px solid var(--ink);background:var(--paper2);font-size:11px;letter-spacing:.08em;min-width:236px}
+#tb>*{padding:6px 10px;border-top:1px solid var(--ink);border-left:1px solid var(--ink);margin:-1px 0 0 -1px}
+#tb h1{grid-column:1/3;margin:-1px 0 0 -1px;font-size:19px;font-weight:400;letter-spacing:.1em}
+#tb small{display:block;font-size:9px;opacity:.7}
+#tb button{grid-column:1/3;font:inherit;font-size:12px;letter-spacing:.2em;color:var(--paper2);background:var(--ink);border:0;cursor:pointer;padding:9px 10px;text-align:center}
+#tb button:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+@media (max-width:520px){#tb{left:calc(6px + env(safe-area-inset-left))}}
+</style>
+
+<svg id="v" role="img" aria-label="The floor plan of a small house drawn as a blueprint, with dimension lines and named rooms"></svg>
+<div id="frame"></div>
+<div id="hint">DRAG A WALL. THE HOUSE CHANGES ITS MIND.</div>
+<div id="tb">
+  <h1>HOUSE, NEVER BUILT</h1>
+  <div><small>DRAWING</small>GROUND FLOOR PLAN</div><div><small>SCALE</small>1 : 100</div>
+  <div><small>FLOOR AREA</small><span id="area">0</span> m²</div><div><small>SHEET / REV.</small><span id="sheet">1</span> / <span id="rev">A</span></div>
+  <button id="again" type="button">NEW SHEET</button>
+</div>
+
+<script>
+(()=>{
+const svg=document.getElementById('v'),$=id=>document.getElementById(id);
+const MIN=1.5,rnd=(a,b)=>a+Math.random()*(b-a),r1=v=>Math.round(v*10)/10,f=v=>(+v).toFixed(3);
+const NAMES=[["ROOM FOR","WAITING"],["KITCHEN,","ALWAYS WARM"],["ROOM NOBODY","SLEPT IN"],["WHERE THE","DOG LAY"],["ROOM WITH THE","GOOD LIGHT"],
+ ["ROOM FOR ONE","ARGUMENT"],["BATH, STEAM,","SINGING"],["HALL OF","SUNDAYS"],["GUESTS WHO","NEVER CAME"],["THE RADIO","ROOM"],["STUDY,","DOOR CLOSED"],
+ ["THE LATE","PHONE CALL"],["WINTER","COATS"],["PANTRY","OF JARS"],["NURSERY,","LATER OFFICE"],["ROOM WE MEANT","TO PAINT"]];
+let HW=13,HH=8.5,root,ppm=40,ox=0,oy=0,VW=0,VH=0,drag=null,hover=null,sheet=0,rev=0,lastTouch=0,drawing=false,drawTimer=0,auto=null;
+
+function need(n,d){return !n.dir?MIN:n.dir===d?need(n.a,d)+need(n.b,d):Math.max(need(n.a,d),need(n.b,d))}
+function range(n){const lo=n.dir==='v'?n.x:n.y,hi=lo+(n.dir==='v'?n.w:n.h);return [lo+need(n.a,n.dir),hi-need(n.b,n.dir)]}
+function layout(n){
+  if(!n.dir)return;
+  if(n.dir==='v'){Object.assign(n.a,{x:n.x,y:n.y,w:n.t-n.x,h:n.h});Object.assign(n.b,{x:n.t,y:n.y,w:n.x+n.w-n.t,h:n.h})}
+  else{Object.assign(n.a,{x:n.x,y:n.y,w:n.w,h:n.t-n.y});Object.assign(n.b,{x:n.x,y:n.t,w:n.w,h:n.y+n.h-n.t})}
+  for(const c of [n.a,n.b])if(c.dir){const [lo,hi]=range(c);c.t=Math.max(lo,Math.min(hi,c.t));layout(c)}
+}
+const leaves=(n,o=[])=>{if(n.dir){leaves(n.a,o);leaves(n.b,o)}else o.push(n);return o};
+const splits=(n,o=[])=>{if(n.dir){o.push(n);splits(n.a,o);splits(n.b,o)}return o};
+function gen(){
+  const a=VW/Math.max(200,VH-200);[HW,HH]=a>1.2?[13,8.5]:a<.8?[8.4,12]:[10,10];
+  root={x:0,y:0,w:HW,h:HH};const target=a<.8?6:7;let guard=0;
+  while(leaves(root).length<target&&guard++<60){
+    const c=leaves(root).filter(l=>Math.max(l.w,l.h)>=4.2).sort((p,q)=>q.w*q.h-p.w*p.h)[0];if(!c)break;
+    let d=c.w>c.h*1.15?'v':c.h>c.w*1.15?'h':Math.random()<.5?'v':'h';if((d==='v'?c.w:c.h)<4.2)d=d==='v'?'h':'v';
+    const lo=d==='v'?c.x:c.y,sz=d==='v'?c.w:c.h;
+    c.dir=d;c.t=r1(lo+sz*rnd(.36,.64));c.a={};c.b={};c.flip=Math.random()<.5;c.end=Math.random()<.5;layout(c);
+  }
+  const nm=NAMES.slice().sort(()=>Math.random()-.5);leaves(root).forEach((l,i)=>l.name=nm[i]);
+  const bot=leaves(root).filter(l=>Math.abs(l.y+l.h-HH)<1e-6).sort((p,q)=>q.w-p.w)[0];bot.entry=true;
+  sheet++;rev=0;$('sheet').textContent=sheet;$('rev').textContent='A';
+}
+function fit(){
+  VW=innerWidth;VH=innerHeight;const narrow=VW<=520,top=56,bot=narrow?150:VH<900?128:60,side=14;
+  if(!root)return;
+  ppm=Math.min((VW-2*side)/(HW+3.7),(VH-top-bot)/(HH+3.7));
+  const rightRoom=narrow?0:0;
+  ox=(VW-HW*ppm)/2-(rightRoom);oy=top+(VH-top-bot-HH*ppm)/2;
+  if(!narrow&&VW<1000)ox=Math.max(1.9*ppm+side,ox-80);
+}
+function junctions(m,d,t,o){if(!m.dir)return o;
+  if(m.dir!==d){const lo=d==='v'?m.x:m.y,hi=lo+(d==='v'?m.w:m.h);if(Math.abs(lo-t)<1e-6||Math.abs(hi-t)<1e-6)o.push(m.t)}
+  junctions(m.a,d,t,o);junctions(m.b,d,t,o);return o}
+
+function render(){
+  const px=1/ppm,thin=Math.max(.02,1*px),dimT=Math.max(.23,9.5*px),P=[0,.5,1.5,2.5,3.3,4.2,5],cnt=[0,0,0,0,0,0,0];let h='';
+  const dl=ph=>drawing?` style="animation-delay:${(P[ph]+Math.min(cnt[ph]++*.06,.85)).toFixed(2)}s"`:'';
+  const L=(x1,y1,x2,y2,w,ph,c='')=>{h+=`<line class="s ${c}" pathLength="1" x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke-width="${f(w)}"${dl(ph)}/>`};
+  const Pa=(d,w,ph)=>{h+=`<path class="s" pathLength="1" d="${d}" stroke-width="${f(w)}"${dl(ph)}/>`};
+  const T=(x,y,s,size,ph,rot)=>{h+=`<text x="${f(x)}" y="${f(y)}" font-size="${f(size)}"${rot?` transform="rotate(-90 ${f(x)} ${f(y)})"`:''}${dl(ph)}>${s}</text>`};
+  // grid
+  const gx0=-Math.ceil(ox/ppm),gx1=Math.ceil((VW-ox)/ppm),gy0=-Math.ceil(oy/ppm),gy1=Math.ceil((VH-oy)/ppm);
+  for(let x=gx0;x<=gx1;x++)h+=`<line class="s grid" pathLength="1" x1="${x}" y1="${gy0}" x2="${x}" y2="${gy1}" stroke-width="${f(px)}"${drawing?' style="animation-delay:0s"':''}/>`;
+  for(let y=gy0;y<=gy1;y++)h+=`<line class="s grid" pathLength="1" x1="${gx0}" y1="${y}" x2="${gx1}" y2="${y}" stroke-width="${f(px)}"${drawing?' style="animation-delay:.2s"':''}/>`;
+  // construction lines
+  const e=.55;L(-e,0,HW+e,0,thin,1);L(HW,-e,HW,HH+e,thin,1);L(HW+e,HH,-e,HH,thin,1);L(0,HH+e,0,-e,thin,1);
+  for(const n of splits(root)){if(n.dir==='v')L(n.t,n.y-e*.5,n.t,n.y+n.h+e*.5,thin,1);else L(n.x-e*.5,n.t,n.x+n.w+e*.5,n.t,thin,1)}
+  // outer walls with windows and the front door
+  const OW=.2,ls=leaves(root),win=(a,b,vert,c)=>{ // a..b along wall, c = fixed coord
+    for(const o of [-.07,0,.07])vert?L(c+o,a,c+o,b,thin,4):L(a,c+o,b,c+o,thin,4);
+    for(const q of [a,b])vert?L(c-.1,q,c+.1,q,thin*1.6,4):L(q,c-.1,q,c+.1,thin*1.6,4)};
+  const side=(len,vert,c,pick)=>{const gaps=[];
+    for(const l of ls){const g=pick(l);if(!g)continue;const [s0,sz,door]=g;
+      if(door){const m=s0+sz/2;gaps.push([m-.5,m+.5,'d'])}else if(sz>=1.7){const w=Math.min(1.6,sz*.42),m=s0+sz/2;gaps.push([m-w/2,m+w/2,'w'])}}
+    gaps.sort((p,q)=>p[0]-q[0]);let at=-OW/2;
+    for(const g of gaps){vert?L(c,at,c,g[0],OW,2):L(at,c,g[0],c,OW,2);
+      if(g[2]==='w')win(g[0],g[1],vert,c);else{Pa(`M${f(g[0])} ${f(c)}L${f(g[0])} ${f(c-1)}A1 1 0 0 1 ${f(g[1])} ${f(c)}`,thin*1.5,4);L(g[0]-.25,c+.45,g[1]+.25,c+.45,thin,4)}
+      at=g[1]}
+    vert?L(c,at,c,len+OW/2,OW,2):L(at,c,len+OW/2,c,OW,2)};
+  const z=v=>Math.abs(v)<1e-6;
+  side(HW,false,0,l=>z(l.y)&&[l.x,l.w]);side(HW,false,HH,l=>z(l.y+l.h-HH)&&[l.x,l.w,l.entry]);
+  side(HH,true,0,l=>z(l.x)&&[l.y,l.h]);side(HH,true,HW,l=>z(l.x+l.w-HW)&&[l.y,l.h]);
+  // inner walls with doors
+  for(const n of splits(root)){
+    const v=n.dir==='v',lo=v?n.y:n.x,hi=lo+(v?n.h:n.w),js=[lo,...junctions(n.a,n.dir,n.t,[]),...junctions(n.b,n.dir,n.t,[]),hi].sort((p,q)=>p-q);
+    let bi=0,bl=0;for(let i=0;i<js.length-1;i++)if(js[i+1]-js[i]>bl+1e-6){bl=js[i+1]-js[i];bi=i}
+    const s0=js[bi],s1=js[bi+1],dw=Math.min(.9,bl-.5),d0=bl>=2.1?(n.end?s0+.35:s1-.35-dw):(s0+s1)/2-dw/2,d1=d0+dw,c=(drag===n||hover===n)?'hot':'',t=n.t,sg=n.flip?1:-1,sw=n.flip?1:0;
+    if(v){L(t,lo,t,d0,.11,3,c);L(t,d1,t,hi,.11,3,c);if(dw>.5)Pa(`M${f(t)} ${f(d0)}L${f(t+sg*dw)} ${f(d0)}A${f(dw)} ${f(dw)} 0 0 ${sw} ${f(t)} ${f(d1)}`,thin*1.5,4)}
+    else{L(lo,t,d0,t,.11,3,c);L(d1,t,hi,t,.11,3,c);if(dw>.5)Pa(`M${f(d0)} ${f(t)}L${f(d0)} ${f(t+sg*dw)}A${f(dw)} ${f(dw)} 0 0 ${1-sw} ${f(d1)} ${f(t)}`,thin*1.5,4)}
+  }
+  // dimensions
+  const mm=v=>Math.round(v*1000).toLocaleString('en').replace(/,/g,' ');
+  const chain=(br,pos,vert,out)=>{const a=br[0],b=br[br.length-1],k=.13;
+    vert?L(pos,a,pos,b,thin,5):L(a,pos,b,pos,thin,5);
+    for(const q of br){vert?L(pos-out*.25,q,pos+out*.75,q,thin,5):L(q,pos-out*.25,q,pos+out*.75,thin,5);
+      vert?L(pos-k,q+k,pos+k,q-k,thin*2,5):L(q-k,pos+k,q+k,pos-k,thin*2,5)}
+    for(let i=0;i<br.length-1;i++){const m=(br[i]+br[i+1])/2,len=br[i+1]-br[i];if(len<dimT*2.2)continue;
+      vert?T(pos-.14,m,mm(len),dimT,6,true):T(m,pos-.14,mm(len),dimT,6)}};
+  const uniq=a=>[...new Set(a.map(v=>+v.toFixed(3)))].sort((p,q)=>p-q);
+  chain(uniq([0,HW,...ls.filter(l=>z(l.y)).map(l=>l.x)]),-.95,false,1);
+  chain(uniq([0,HH,...ls.filter(l=>z(l.x)).map(l=>l.y)]),-.95,true,1);
+  chain([0,HW],HH+1.25,false,-1);chain([0,HH],HW+1.25,true,-1);
+  // rooms
+  let tot=0;
+  for(const l of ls){const ar=l.w*l.h;tot+=ar;const nm=ar<3.6?['CUPBOARD']:ar>44?['TOO MUCH','ROOM']:l.name,chars=Math.max(...nm.map(s=>s.length));
+    const fs=Math.max(Math.min(.36,(l.w-.5)/chars*1.55,(l.h-.4)/(nm.length+1.6)),Math.min(8.5*px,(l.w-.3)/chars*1.6)),cy=l.y+l.h/2-(nm.length-1)*fs*.62;
+    nm.forEach((s,i)=>T(l.x+l.w/2,cy+i*fs*1.22,s.replace('&','&amp;'),fs,6));
+    T(l.x+l.w/2,cy+nm.length*fs*1.22+fs*.1,ar.toFixed(1)+' m²',fs*.78,6)}
+  $('area').textContent=tot.toFixed(1);
+  svg.setAttribute('viewBox',`0 0 ${VW} ${VH}`);
+  svg.innerHTML=`<g transform="translate(${ox.toFixed(1)} ${oy.toFixed(1)}) scale(${ppm.toFixed(3)})">${h}</g>`;
+}
+function startDraw(){drawing=true;svg.classList.add('draw');render();clearTimeout(drawTimer);drawTimer=setTimeout(endDraw,6300);lastTouch=performance.now()+3000}
+function endDraw(){if(!drawing)return;drawing=false;clearTimeout(drawTimer);svg.classList.remove('draw');render()}
+function pick(e){const x=(e.clientX-ox)/ppm,y=(e.clientY-oy)/ppm,tol=Math.max(.3,16/ppm);let best=null,bd=tol;
+  for(const n of splits(root)){const v=n.dir==='v',d=Math.abs((v?x:y)-n.t),u=v?y:x,lo=v?n.y:n.x,hi=lo+(v?n.h:n.w);
+    if(d<bd&&u>=lo-.1&&u<=hi+.1){bd=d;best=n}}return best}
+function moveTo(n,t){const [lo,hi]=range(n);n.t=Math.max(lo,Math.min(hi,Math.round(t*20)/20));layout(n)}
+svg.addEventListener('pointerdown',e=>{lastTouch=performance.now();auto=null;const n=pick(e);if(!n)return;endDraw();drag=n;n.t0=n.t;svg.setPointerCapture(e.pointerId);render()});
+svg.addEventListener('pointermove',e=>{
+  if(drag){lastTouch=performance.now();moveTo(drag,drag.dir==='v'?(e.clientX-ox)/ppm:(e.clientY-oy)/ppm);render();return}
+  if(drawing)return;const n=pick(e);svg.style.cursor=n?(n.dir==='v'?'col-resize':'row-resize'):'default';if(n!==hover){hover=n;render()}});
+const up=()=>{if(!drag)return;if(Math.abs(drag.t-drag.t0)>.01){rev++;$('rev').textContent=String.fromCharCode(65+rev%26)}drag=null;hover=null;render()};
+svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
+$('again').addEventListener('click',()=>{gen();fit();startDraw()});
+addEventListener('resize',()=>{fit();if(!drawing)render()});
+function tick(now){
+  if(!drawing&&!drag){
+    if(auto){const k=Math.min(1,(now-auto.t0)/2200),s=k*k*(3-2*k);moveTo(auto.n,auto.from+(auto.to-auto.from)*s);render();if(k>=1){auto=null;lastTouch=now-3000}}
+    else if(now-lastTouch>7500){const c=splits(root).map(n=>({n,r:range(n)})).filter(o=>o.r[1]-o.r[0]>.8);
+      if(c.length){const o=c[Math.random()*c.length|0];let to;do{to=rnd(o.r[0],o.r[1])}while(Math.abs(to-o.n.t)<.5);auto={n:o.n,from:o.n.t,to,t0:now}}else lastTouch=now}}
+  requestAnimationFrame(tick)}
+VW=innerWidth;VH=innerHeight;gen();fit();startDraw();requestAnimationFrame(tick);
+window.__bp={endDraw,state:()=>({rooms:leaves(root).length,splits:splits(root).map(n=>[n.dir,+n.t.toFixed(2),(n.dir==='v'?n.t*ppm+ox:n.x*ppm+ox+n.w*ppm/3)|0,(n.dir==='v'?n.y*ppm+oy+n.h*ppm/3:n.t*ppm+oy)|0]),area:$('area').textContent,rev:$('rev').textContent,auto:!!auto})};
+})();
+</script>
