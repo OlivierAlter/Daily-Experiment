@@ -1,0 +1,126 @@
+<title>Music for a Paper Sky</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@1,9..144,400&family=Space+Mono&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#d9cfbb; --bg2:#c3b79f; --paper:#f4ecd8; --paper2:#e9dfc6; --grid:rgba(70,50,20,.13); --grid2:rgba(70,50,20,.3);
+  --hole:#2a2018; --flash:#b8431f; --brass:#a9832f; --brass2:#6f5418; --text:#2c251b; --mute:#6f6553; --line:rgba(44,37,27,.35); --glow:0;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0a0d18; --bg2:#04050b; --paper:#131c3a; --paper2:#0d1430; --grid:rgba(190,205,255,.07); --grid2:rgba(190,205,255,.17);
+    --hole:#fff2cc; --flash:#ffd36b; --brass:#c9a24a; --brass2:#7c6226; --text:#e8e6f0; --mute:#8d90a6; --line:rgba(232,230,240,.3); --glow:1;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0a0d18; --bg2:#04050b; --paper:#131c3a; --paper2:#0d1430; --grid:rgba(190,205,255,.07); --grid2:rgba(190,205,255,.17);
+  --hole:#fff2cc; --flash:#ffd36b; --brass:#c9a24a; --brass2:#7c6226; --text:#e8e6f0; --mute:#8d90a6; --line:rgba(232,230,240,.3); --glow:1;
+}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:var(--bg2);background-image:radial-gradient(120% 80% at 50% 45%,var(--bg),var(--bg2));color:var(--text);
+  font-family:"Space Mono",ui-monospace,monospace;-webkit-user-select:none;user-select:none;touch-action:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:pointer}
+h1{position:fixed;margin:0;font:italic 400 25px/1.1 "Fraunces",Georgia,serif;top:calc(16px + env(safe-area-inset-top));left:calc(18px + env(safe-area-inset-left));right:18px;pointer-events:none}
+p{position:fixed;margin:0;font-size:11px;line-height:1.5;color:var(--mute);max-width:21em;bottom:calc(18px + env(safe-area-inset-bottom));left:calc(18px + env(safe-area-inset-left));pointer-events:none;letter-spacing:.02em}
+@media (max-width:520px){p{bottom:calc(64px + env(safe-area-inset-bottom));max-width:none;right:18px}}
+nav{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:8px}
+button{font:11px "Space Mono",ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--text);background:transparent;border:1px solid var(--line);border-radius:999px;padding:9px 13px;cursor:pointer}
+button:hover{border-color:var(--text)}
+button:focus-visible{outline:2px solid var(--flash);outline-offset:3px}
+</style>
+
+<canvas id="c" role="img" aria-label="A music box: a roll of punched paper slides past a brass comb, and each hole plays a note"></canvas>
+<h1>Music for a Paper Sky</h1>
+<p id="hint">Touch it once to wind it up. Then punch a hole anywhere: every star is a note.</p>
+<nav><button id="clear" type="button">Blank</button><button id="again" type="button">New tune</button></nav>
+
+<script>
+(()=>{
+const cv=document.getElementById('c'),ctx=cv.getContext('2d'),hint=document.getElementById('hint');
+const ROWS=15,L=64,SPEED=4.6;
+const SEMI=[0,2,4,7,9,12,14,16,19,21,24,26,28,31,33],FREQ=SEMI.map(s=>261.63*Math.pow(2,s/12));
+let W=0,H=0,dpr=1,stepW=24,rowH=18,top=0,sh=0,combX=0,css={},grid=[],pos=-3,lastStep=-1,tine=new Float32Array(ROWS),tineT=new Float32Array(ROWS),flashes=[],actx=null,out=null,last=0;
+const rnd=(a,b)=>a+Math.random()*(b-a),ri=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+
+function compose(){
+  grid=Array.from({length:L},()=>new Uint8Array(ROWS));
+  const rhythm=[[1,0,1,0,1,0,0,0],[1,0,0,1,0,0,1,0],[1,0,1,1,0,0,1,0],[1,1,0,1,0,1,0,0]],mk=()=>{const r=rhythm[ri(0,3)];let n=ri(6,10);const m=[];
+    for(let i=0;i<8;i++){if(r[i]){n=Math.max(5,Math.min(13,n+ri(-2,2)));m.push(n)}else m.push(-1)}return m};
+  const A=mk(),B=mk(),A2=A.slice();A2[6]=Math.max(5,Math.min(13,(A[0]<0?8:A[0])+1));const form=[A,A2,B,A,A,A2,B,A.map(n=>n<0?n:Math.max(5,n-1))];
+  const bass=[0,4,3,0,0,4,2,0];
+  form.forEach((m,b)=>{m.forEach((n,i)=>{if(n>=0)grid[b*8+i][n]=1});grid[b*8][bass[b]]=1;if(Math.random()<.7)grid[b*8+4][Math.min(4,bass[b]+2)]=1});
+  grid[L-2][14]=1;
+}
+function readCss(){const cs=getComputedStyle(document.documentElement),g=k=>cs.getPropertyValue(k).trim();
+  css={paper:g('--paper'),paper2:g('--paper2'),grid:g('--grid'),grid2:g('--grid2'),hole:g('--hole'),flash:g('--flash'),brass:g('--brass'),brass2:g('--brass2'),glow:+g('--glow')}}
+function resize(){dpr=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;
+  sh=Math.min(H*.52,W*.9,430);rowH=sh/(ROWS+1.4);stepW=rowH*1.28;top=(H-sh)/2-6;combX=Math.max(64,W*.24)}
+const rowY=r=>top+rowH*(.7+ (ROWS-1-r))+rowH*.5;
+
+function audio(){
+  if(actx){if(actx.state==='suspended')actx.resume();return}
+  try{actx=new (window.AudioContext||window.webkitAudioContext)();out=actx.createDynamicsCompressor();out.threshold.value=-16;out.connect(actx.destination);
+    const d=actx.createDelay(.5),fb=actx.createGain(),wet=actx.createGain(),lp=actx.createBiquadFilter();d.delayTime.value=.23;fb.gain.value=.3;wet.gain.value=.22;lp.type='lowpass';lp.frequency.value=2600;
+    out.send=actx.createGain();out.send.connect(d);d.connect(lp).connect(fb).connect(d);lp.connect(wet).connect(out);actx.resume();
+    hint.textContent='Punch a hole anywhere: every star is a note. Touch a star to close it.';
+  }catch(e){actx=null}
+}
+function pluck(r,vol=1){
+  tine[r]=1;tineT[r]=0;
+  if(!actx||actx.state!=='running')return;
+  const t=actx.currentTime,f=FREQ[r]*2,g=actx.createGain(),dur=2.2-r*.07;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.2*vol,t+.003);g.gain.exponentialRampToValueAtTime(.0008,t+dur);g.connect(out);g.connect(out.send);
+  for(const [m,a,dd] of [[1,1,dur],[2.01,.18,dur*.5],[5.42,.09,.16]]){const o=actx.createOscillator(),og=actx.createGain();o.frequency.value=f*m;og.gain.setValueAtTime(a,t);og.gain.exponentialRampToValueAtTime(.0008,t+dd);
+    o.connect(og).connect(g);o.start(t);o.stop(t+dd+.05)}
+}
+function frame(ms){
+  const now=ms/1000,dt=Math.min(.05,now-last||.016);last=now;pos+=SPEED*dt;
+  const st=Math.floor(pos);
+  if(st!==lastStep){lastStep=st;if(st>=0){const col=grid[st%L];for(let r=0;r<ROWS;r++)if(col[r]){pluck(r);flashes.push({r,t:0})}}}
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+  // the roll
+  ctx.save();ctx.shadowColor='rgba(0,0,0,.35)';ctx.shadowBlur=22;ctx.shadowOffsetY=8;
+  const pg=ctx.createLinearGradient(0,top,0,top+sh);pg.addColorStop(0,css.paper2);pg.addColorStop(.12,css.paper);pg.addColorStop(.88,css.paper);pg.addColorStop(1,css.paper2);
+  ctx.fillStyle=pg;ctx.fillRect(-10,top,W+20,sh);ctx.restore();
+  const s0=Math.floor(pos-(combX+stepW)/stepW),s1=Math.ceil(pos+(W-combX+stepW)/stepW);
+  ctx.lineWidth=1;
+  for(let s=s0;s<=s1;s++){if(s<0)continue;const x=combX+(s-pos)*stepW,k=((s%L)+L)%L;
+    ctx.strokeStyle=k%8===0?css.grid2:css.grid;ctx.beginPath();ctx.moveTo(x,top+rowH*.6);ctx.lineTo(x,top+sh-rowH*.6);ctx.stroke();
+    if(k===0){ctx.fillStyle=css.grid2;ctx.fillRect(x-1.5,top,3,sh)}}
+  ctx.strokeStyle=css.grid;for(let r=0;r<ROWS;r++){const y=rowY(r);ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}
+  // the holes
+  const hr=rowH*.3;ctx.fillStyle=css.hole;
+  if(css.glow){ctx.shadowColor='#ffd98a';ctx.shadowBlur=hr*2.6}
+  for(let s=s0;s<=s1;s++){if(s<0)continue;const col=grid[((s%L)+L)%L],x=combX+(s-pos)*stepW;
+    for(let r=0;r<ROWS;r++)if(col[r]){const tw=css.glow?.82+.18*Math.sin(now*2.1+s*1.7+r*2.3):1;ctx.beginPath();ctx.arc(x,rowY(r),hr*tw,0,6.3);ctx.fill()}}
+  ctx.shadowBlur=0;
+  // rings where a hole meets the comb
+  flashes=flashes.filter(f=>(f.t+=dt*1.7)<1);
+  for(const f of flashes){ctx.strokeStyle=css.flash;ctx.globalAlpha=(1-f.t)*.9;ctx.lineWidth=2;ctx.beginPath();ctx.arc(combX-f.t*SPEED*stepW/1.7,rowY(f.r),hr+f.t*rowH*1.5,0,6.3);ctx.stroke()}
+  ctx.globalAlpha=1;
+  // the comb
+  const bw=Math.min(40,combX*.42),bx=combX-rowH*1.9-bw;
+  const bg=ctx.createLinearGradient(bx,0,bx+bw,0);bg.addColorStop(0,css.brass2);bg.addColorStop(.45,css.brass);bg.addColorStop(1,css.brass2);
+  ctx.fillStyle=bg;ctx.beginPath();ctx.roundRect(bx,top-10,bw,sh+20,5);ctx.fill();
+  ctx.fillStyle='rgba(0,0,0,.35)';for(const yy of [top+6,top+sh-6]){ctx.beginPath();ctx.arc(bx+bw/2,yy,3.2,0,6.3);ctx.fill()}
+  for(let r=0;r<ROWS;r++){tineT[r]+=dt;tine[r]*=Math.exp(-3.2*dt);const y=rowY(r),d=tine[r]*Math.sin(tineT[r]*(46+r*5))*rowH*.33,len=rowH*1.9;
+    ctx.strokeStyle=css.brass;ctx.lineWidth=Math.max(2.5,rowH*.36-r*.12);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(bx+bw-2,y);ctx.quadraticCurveTo(bx+bw+len*.5,y,combX-3,y+d);ctx.stroke();
+    ctx.strokeStyle='rgba(255,255,255,.28)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(bx+bw,y-1.5);ctx.quadraticCurveTo(bx+bw+len*.5,y-1.5,combX-4,y+d-1.5);ctx.stroke()}
+  requestAnimationFrame(frame);
+}
+function at(e){const y=e.clientY;if(y<top||y>top+sh)return null;const r=ROWS-1-Math.round((y-top-rowH*1.2)/rowH);if(r<0||r>=ROWS)return null;
+  const s=Math.round(pos+(e.clientX-combX)/stepW);if(s<0)return null;return [((s%L)+L)%L,r]}
+cv.addEventListener('pointerdown',e=>{const first=!actx;audio();const h=at(e);if(!h)return;const [s,r]=h;
+  if(first&&!grid[s][r]){pluck(r,.8);return}
+  grid[s][r]^=1;if(grid[s][r]){pluck(r,.8);flashes.push({r,t:.4})}});
+document.getElementById('again').addEventListener('click',()=>{audio();compose()});
+document.getElementById('clear').addEventListener('click',()=>{audio();grid.forEach(c=>c.fill(0))});
+addEventListener('resize',resize);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',readCss);
+new MutationObserver(readCss).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+if(!ctx.roundRect)CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h){this.rect(x,y,w,h)};
+readCss();resize();compose();requestAnimationFrame(frame);
+window.__ps={state:()=>({pos:+pos.toFixed(1),holes:grid.reduce((a,c)=>a+c.reduce((x,y)=>x+y,0),0),audio:actx?actx.state:'none',geom:{top,sh,rowH,stepW,combX}})};
+})();
+</script>
