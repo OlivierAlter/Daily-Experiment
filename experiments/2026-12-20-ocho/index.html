@@ -1,0 +1,276 @@
+<title>Ocho</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..700;1,6..96,400..700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#efe6d4; --plank:rgba(70,45,20,.075); --ink:#1d1a17; --red:#c2311f; --muted:#8c806c;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#15100c; --plank:rgba(255,215,170,.055); --ink:#efe6d6; --red:#ff6a4d; --muted:#8d8170;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#15100c; --plank:rgba(255,215,170,.055); --ink:#efe6d6; --red:#ff6a4d; --muted:#8d8170;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0; height:100%; overflow:hidden}
+body{background:var(--bg); color:var(--ink); font-family:"Bodoni Moda","Didot","Bodoni 72",Georgia,serif; -webkit-font-smoothing:antialiased}
+#floor{position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:crosshair}
+.cap{position:fixed; left:max(18px,env(safe-area-inset-left)); bottom:max(16px,env(safe-area-inset-bottom)); pointer-events:none; user-select:none}
+.cap h1{margin:0; font-size:clamp(44px,8vw,92px); line-height:.86; font-style:italic; font-weight:500; letter-spacing:-.02em}
+.cap h1 span{color:var(--red)}
+.cap p{margin:8px 0 0 4px; font-size:12px; letter-spacing:.24em; text-transform:uppercase; color:var(--muted)}
+.hint{position:fixed; right:max(18px,env(safe-area-inset-right)); top:max(16px,env(safe-area-inset-top)); margin:0; font-style:italic; font-size:15px; color:var(--muted); pointer-events:none; user-select:none; transition:opacity 1.2s}
+#snd{position:fixed; right:max(14px,env(safe-area-inset-right)); bottom:max(14px,env(safe-area-inset-bottom));
+  font:inherit; font-size:12px; letter-spacing:.2em; text-transform:uppercase; color:var(--muted);
+  background:none; border:1px solid var(--muted); border-radius:999px; padding:9px 14px; cursor:pointer}
+#snd[aria-pressed="true"]{color:var(--bg); background:var(--ink); border-color:var(--ink)}
+#snd:focus-visible{outline:2px solid var(--red); outline-offset:2px}
+@media (max-width:520px){.cap{right:136px} .cap p{letter-spacing:.18em; font-size:11px; line-height:1.5}}
+</style>
+
+<canvas id="floor" aria-label="A tango danced by two pairs of shoes, seen from above. Touch the floor to lead them."></canvas>
+<div class="cap"><h1>Och<span>o</span></h1><p>Buenos Aires &middot; a tango for two pairs of shoes</p></div>
+<p class="hint" id="hint">Touch the floor to lead them.</p>
+<button id="snd" type="button" aria-pressed="false">Music off</button>
+
+<script>
+(()=>{
+const cv=document.getElementById("floor"), g=cv.getContext("2d"), hint=document.getElementById("hint"), snd=document.getElementById("snd");
+let W=0,H=0,D=1,U=50, col={};
+const TAU=Math.PI*2, B=0.52, LIFE=95;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const wrap=a=>{a=(a+Math.PI)%TAU; if(a<0)a+=TAU; return a-Math.PI};
+const rnd=(a,b)=>a+Math.random()*(b-a);
+
+function readColors(){
+  const s=getComputedStyle(document.documentElement);
+  for(const k of ["bg","plank","ink","red","muted"]) col[k]=s.getPropertyValue("--"+k).trim();
+}
+let planks=null;
+function resize(){
+  const ow=W, oh=H;
+  D=Math.min(2,window.devicePixelRatio||1); W=innerWidth; H=innerHeight;
+  cv.width=Math.round(W*D); cv.height=Math.round(H*D);
+  U=clamp(Math.min(W,H)/9.5,34,66);
+  if(ow&&oh){ // keep the dance in place proportionally
+    const sx=W/ow, sy=H/oh;
+    L.x*=sx; L.y*=sy; T.x*=sx; T.y*=sy;
+    for(const f of feet){ for(const k of ["x","y","fx","fy","c1x","c1y","c2x","c2y","tx","ty"]) f[k]*=(k.endsWith("x")?sx:sy); }
+    for(const it of items){ if(it.kind==="s"){it.x*=sx; it.y*=sy;} else { for(let i=0;i<8;i+=2){it.p[i]*=sx; it.p[i+1]*=sy;} } }
+  }
+  planks=null;
+}
+function drawPlanks(){
+  if(!planks){
+    planks=document.createElement("canvas"); planks.width=cv.width; planks.height=cv.height;
+    const p=planks.getContext("2d"); p.scale(D,D); p.strokeStyle=col.plank; p.lineWidth=1;
+    const pw=U*0.92, pl=U*5.2; p.beginPath();
+    for(let y=0,r=0;y<H+pw;y+=pw,r++){
+      p.moveTo(0,Math.round(y)+.5); p.lineTo(W,Math.round(y)+.5);
+      const off=((r*0.37)%1)*pl;
+      for(let x=-pl+off;x<W;x+=pl){ p.moveTo(Math.round(x)+.5,y); p.lineTo(Math.round(x)+.5,y+pw); }
+    }
+    p.stroke();
+  }
+  g.drawImage(planks,0,0,W,H);
+}
+
+/* ---------- the couple ---------- */
+const L={x:0,y:0}; let th=0;             // leader's centre and facing
+const T={x:0,y:0, user:false, t:-99};     // where they are being led
+const mk=who=>({who,x:0,y:0,a:0,fx:0,fy:0,fa:0,c1x:0,c1y:0,c2x:0,c2y:0,tx:0,ty:0,ta:0,t0:-9,moving:false,n:0});
+const feet=[mk(0),mk(0),mk(1),mk(1)];     // leader -1/+1, follower -1/+1
+const items=[];                           // what the floor remembers
+let beat=0, fig={type:"walk",left:0,i:0,dir:1}, here=0, lastUser=-99, nextBeat=0;
+
+const U2=()=>[Math.cos(th),Math.sin(th)];
+function bounds(p){ const m=U*1.9; p.x=clamp(p.x,m,W-m); p.y=clamp(p.y,m,H-m*1.15); }
+function newTarget(){
+  for(let i=0;i<20;i++){ T.x=rnd(0,W); T.y=rnd(0,H); bounds(T); if(Math.hypot(T.x-L.x,T.y-L.y)>U*3) break; }
+  T.user=false;
+}
+function send(f,tx,ty,ta,c1x,c1y,c2x,c2y,now,instant,n){
+  f.fx=f.x; f.fy=f.y; f.fa=f.a; f.tx=tx; f.ty=ty; f.ta=f.a+wrap(ta-f.a);
+  f.c1x=c1x; f.c1y=c1y; f.c2x=c2x; f.c2y=c2y; f.t0=now; f.moving=true; f.n=n;
+  if(instant) land(f,now);
+}
+function land(f,now){
+  f.x=f.tx; f.y=f.ty; f.a=f.ta; f.moving=false;
+  if(Math.hypot(f.tx-f.fx,f.ty-f.fy)>U*.12) items.push({kind:"t",who:f.who,p:[f.fx,f.fy,f.c1x,f.c1y,f.c2x,f.c2y,f.tx,f.ty],t:now});
+  items.push({kind:"s",who:f.who,x:f.x,y:f.y,a:f.a,n:f.n,t:now});
+  if(items.length>900) items.splice(0,items.length-900);
+}
+function straight(f,tx,ty,ta,bulge,now,instant,n){
+  const dx=tx-f.x, dy=ty-f.y, px=-dy*bulge, py=dx*bulge;
+  send(f,tx,ty,ta,f.x+dx*.33+px,f.y+dy*.33+py,f.x+dx*.66+px,f.y+dy*.66+py,now,instant,n);
+}
+function choose(){
+  const d=Math.hypot(T.x-L.x,T.y-L.y);
+  if(d>U*1.5){ here=0; fig=(Math.random()<.07&&beat>4)?{type:"pause",left:1}:{type:"walk",left:1}; return; }
+  if(here>0&&!T.user&&here>=1+(beat%2)){ newTarget(); here=0; fig={type:"pause",left:1}; return; }
+  here++;
+  fig=(here%2===1)===(beat%3!==0)?{type:"ocho",left:4,i:0}:{type:"giro",left:8,i:0,dir:Math.random()<.5?1:-1};
+}
+function doBeat(now,instant){
+  for(const f of feet) if(f.moving) land(f,now);
+  if(now-lastUser>14&&T.user){ T.user=false; }
+  if(fig.left<=0) choose();
+  beat++; const k=beat%2?1:-1, n=((beat-1)%8)+1;
+  const lf=feet[k<0?0:1], ff=feet[k<0?2:3];
+  const w=U*.19, e=U*1.02;
+  if(fig.type==="walk"){
+    const dx=T.x-L.x, dy=T.y-L.y, d=Math.hypot(dx,dy);
+    th+=clamp(wrap(Math.atan2(dy,dx)-th),-.55,.55);
+    const [ux,uy]=U2(), s=clamp(d-U*.9,U*.25,U*.78);
+    L.x+=ux*s; L.y+=uy*s;
+    const px=-uy, py=ux, Fx=L.x+ux*e, Fy=L.y+uy*e;
+    straight(lf,L.x+px*k*w,L.y+py*k*w,th+k*.1,.06*k,now,instant,n);
+    straight(ff,Fx+px*k*w*.85,Fy+py*k*w*.85,th+Math.PI-k*.08,-.05*k,now,instant,n);
+  }else if(fig.type==="ocho"){
+    const [ux,uy]=U2(), px=-uy, py=ux, Fx=L.x+ux*e, Fy=L.y+uy*e;
+    straight(lf,L.x+px*k*w*1.5,L.y+py*k*w*1.5,th+k*.1,0,now,instant,n);
+    const tx=Fx-px*k*U*.55+ux*U*.06, ty=Fy-py*k*U*.55+uy*U*.06, r=U*.62*k;
+    send(ff,tx,ty,th+Math.PI+k*.85, ff.x-ux*r,ff.y-uy*r, tx+ux*r,ty+uy*r, now,instant,n);
+    fig.i++;
+  }else if(fig.type==="giro"){
+    const a0=th; th+=fig.dir*Math.PI/4;
+    const [ux,uy]=U2(), px=-uy, py=ux, ro=[.2,0,-.2,0][fig.i%4]*U, R=e+ro;
+    const tx=L.x+ux*R, ty=L.y+uy*R;
+    const fa=Math.atan2(ff.y-L.y,ff.x-L.x), fr=Math.hypot(ff.x-L.x,ff.y-L.y)||R, ta=th, da=wrap(ta-fa);
+    const a1=fa+da*.33, a2=fa+da*.66, r1=fr+(R-fr)*.33+U*.1, r2=fr+(R-fr)*.66+U*.1;
+    send(ff,tx,ty,th+Math.PI+fig.dir*1.15, L.x+Math.cos(a1)*r1,L.y+Math.sin(a1)*r1, L.x+Math.cos(a2)*r2,L.y+Math.sin(a2)*r2, now,instant,n);
+    straight(lf,L.x+px*k*w*.8,L.y+py*k*w*.8,th+k*.1,.3*fig.dir,now,instant,n);
+    fig.i++;
+  }
+  fig.left--;
+  if(!instant) music(beat);
+}
+
+/* ---------- drawing ---------- */
+function shoe(c,who,x,y,a,ln,fill,stroke,lw){
+  c.save(); c.translate(x,y); c.rotate(a); c.beginPath();
+  if(who===0){ // his: a broad sole and a square heel
+    c.moveTo(.5*ln,0);
+    c.bezierCurveTo(.5*ln,-.13*ln,.2*ln,-.16*ln,-.02*ln,-.12*ln);
+    c.lineTo(-.1*ln,-.07*ln); c.lineTo(-.1*ln,.07*ln); c.lineTo(-.02*ln,.12*ln);
+    c.bezierCurveTo(.2*ln,.16*ln,.5*ln,.13*ln,.5*ln,0); c.closePath();
+    c.rect(-.5*ln,-.1*ln,.3*ln,.2*ln);
+  }else{       // hers: a pointed sole and the dot of a heel
+    c.moveTo(.52*ln,0);
+    c.bezierCurveTo(.3*ln,-.05*ln,.2*ln,-.14*ln,.04*ln,-.11*ln);
+    c.quadraticCurveTo(-.1*ln,-.07*ln,-.1*ln,0);
+    c.quadraticCurveTo(-.1*ln,.07*ln,.04*ln,.11*ln);
+    c.bezierCurveTo(.2*ln,.14*ln,.3*ln,.05*ln,.52*ln,0); c.closePath();
+    c.moveTo(-.36*ln,0); c.arc(-.41*ln,0,.05*ln,0,TAU);
+  }
+  if(fill){ c.fillStyle=fill; c.fill(); }
+  if(stroke){ c.strokeStyle=stroke; c.lineWidth=lw; c.stroke(); }
+  c.restore();
+}
+const ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+function bez(a,b,c,d,t){ const m=1-t; return m*m*m*a+3*m*m*t*b+3*m*t*t*c+t*t*t*d; }
+function frame(ms){
+  const now=ms/1000;
+  if(now-nextBeat>B*3) nextBeat=now;
+  while(now>=nextBeat){ doBeat(nextBeat,false); nextBeat+=B; }
+  g.setTransform(D,0,0,D,0,0);
+  g.fillStyle=col.bg; g.fillRect(0,0,W,H);
+  drawPlanks();
+  const ln=U*.66;
+  // what the floor remembers
+  while(items.length&&now-items[0].t>LIFE) items.shift();
+  g.lineCap="round";
+  for(const it of items){
+    const al=Math.pow(clamp(1-(now-it.t)/LIFE,0,1),.7);
+    if(it.kind==="t"){
+      const p=it.p; g.beginPath(); g.moveTo(p[0],p[1]); g.bezierCurveTo(p[2],p[3],p[4],p[5],p[6],p[7]);
+      if(it.who===0){ g.setLineDash([.5,U*.11]); g.lineWidth=Math.max(1.4,U*.03); g.strokeStyle=col.ink; g.globalAlpha=al*.5; }
+      else { g.setLineDash([]); g.lineWidth=Math.max(1,U*.022); g.strokeStyle=col.red; g.globalAlpha=al*.8; }
+      g.stroke(); g.setLineDash([]);
+    }else{
+      if(it.who===0){ g.globalAlpha=al*.2; shoe(g,0,it.x,it.y,it.a,ln,col.ink,null,0);
+        g.globalAlpha=al*.55; g.fillStyle=col.muted; g.font="italic "+Math.round(U*.2)+"px 'Bodoni Moda',Georgia,serif";
+        g.fillText(it.n,it.x-Math.sin(it.a)*U*.26-U*.05,it.y+Math.cos(it.a)*U*.26+U*.06); }
+      else { g.globalAlpha=al*.5; shoe(g,1,it.x,it.y,it.a,ln,null,col.red,1); }
+    }
+  }
+  g.globalAlpha=1;
+  // where they are being led
+  const mt=now-T.t;
+  if(mt<4){ g.globalAlpha=clamp(1-mt/4,0,1)*.8; g.strokeStyle=col.ink; g.lineWidth=1.2; const r=U*.12;
+    g.beginPath(); g.moveTo(T.x-r,T.y-r); g.lineTo(T.x+r,T.y+r); g.moveTo(T.x+r,T.y-r); g.lineTo(T.x-r,T.y+r); g.stroke(); g.globalAlpha=1; }
+  // the shoes themselves
+  for(const f of feet){
+    let x=f.x,y=f.y,a=f.a,lift=0;
+    if(f.moving){
+      const t=clamp((now-f.t0)/(B*.8),0,1), q=ease(t);
+      x=bez(f.fx,f.c1x,f.c2x,f.tx,q); y=bez(f.fy,f.c1y,f.c2y,f.ty,q); a=f.fa+(f.ta-f.fa)*q; lift=Math.sin(Math.PI*t);
+      if(t>=1) land(f,f.t0+B*.8);
+    }
+    if(lift>0){ g.globalAlpha=.16; shoe(g,f.who,x+lift*U*.07,y+lift*U*.1,a,ln,col.ink,null,0); g.globalAlpha=1; }
+    shoe(g,f.who,x,y,a,ln*(1+lift*.07),f.who?col.red:col.ink,null,0);
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- leading ---------- */
+function lead(e){
+  T.x=e.clientX; T.y=e.clientY; bounds(T); T.user=true; T.t=performance.now()/1000; lastUser=T.t; here=0;
+  if(fig.type!=="giro"&&fig.type!=="ocho") fig.left=0;
+  hint.style.opacity=0;
+}
+let down=false;
+cv.addEventListener("pointerdown",e=>{ down=true; lead(e); });
+cv.addEventListener("pointermove",e=>{ if(down) lead(e); });
+addEventListener("pointerup",()=>down=false); addEventListener("pointercancel",()=>down=false);
+
+/* ---------- a small orquesta ---------- */
+let ac=null, out=null, on=false;
+const CH=[[110,[220,261.63,329.63]],[110,[220,261.63,329.63]],[146.83,[220,293.66,349.23]],[164.81,[207.65,293.66,329.63]],
+          [110,[220,261.63,329.63]],[146.83,[220,293.66,349.23]],[164.81,[207.65,246.94,329.63]],[110,[220,261.63,329.63]]];
+function stab(t,fs,vol,len){
+  const f=ac.createBiquadFilter(); f.type="lowpass"; f.frequency.setValueAtTime(1900,t); f.frequency.exponentialRampToValueAtTime(600,t+len);
+  const v=ac.createGain(); v.gain.setValueAtTime(0,t); v.gain.linearRampToValueAtTime(vol,t+.012); v.gain.exponentialRampToValueAtTime(.0008,t+len);
+  f.connect(v); v.connect(out);
+  for(const fr of fs) for(const dt of [-5,6]){ const o=ac.createOscillator(); o.type="sawtooth"; o.frequency.value=fr; o.detune.value=dt; o.connect(f); o.start(t); o.stop(t+len+.05); }
+}
+function bass(t,fr){
+  const o=ac.createOscillator(); o.type="triangle"; o.frequency.value=fr;
+  const v=ac.createGain(); v.gain.setValueAtTime(0,t); v.gain.linearRampToValueAtTime(.5,t+.015); v.gain.exponentialRampToValueAtTime(.001,t+.42);
+  o.connect(v); v.connect(out); o.start(t); o.stop(t+.5);
+}
+function music(n){
+  if(!on||!ac||ac.state!=="running") return;
+  const t=ac.currentTime+.03, b=(n-1)%4, c=CH[Math.floor((n-1)/4)%8];
+  if(b===0||b===2) bass(t,b===0?c[0]:c[0]*1.5);
+  stab(t,c[1],b===0?.085:.05,b===0?.2:.13);
+  if(b===3) stab(t+B*.5,c[1].map(x=>x*1),.035,.1);
+}
+snd.addEventListener("click",()=>{
+  on=!on;
+  if(on&&!ac){ const A=window.AudioContext||window.webkitAudioContext; if(A){ ac=new A(); const comp=ac.createDynamicsCompressor(); out=ac.createGain(); out.gain.value=.55; out.connect(comp); comp.connect(ac.destination); } }
+  if(ac&&on) ac.resume();
+  snd.setAttribute("aria-pressed",on); snd.textContent=on?"Music on":"Music off";
+});
+
+/* ---------- begin mid-dance ---------- */
+readColors();
+resize();
+L.x=W*.3; L.y=H*.42; th=0; bounds(L);
+{ const [ux,uy]=U2(), px=-uy, py=ux, w=U*.19, e=U*1.02;
+  [[0,-1,0],[1,1,0],[2,-1,1],[3,1,1]].forEach(([i,k,fw])=>{ const f=feet[i]; f.x=L.x+(fw?ux*e:0)+px*k*w; f.y=L.y+(fw?uy*e:0)+py*k*w; f.a=fw?th+Math.PI:th; }); }
+newTarget();
+{ const t0=performance.now()/1000; const N=44; for(let i=0;i<N;i++) doBeat(t0-(N-i)*B,true); nextBeat=t0+.2; }
+addEventListener("resize",resize);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>{ readColors(); planks=null; });
+new MutationObserver(()=>{ readColors(); planks=null; }).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+setTimeout(()=>{ hint.style.opacity=.0; },16000);
+requestAnimationFrame(frame);
+})();
+</script>
