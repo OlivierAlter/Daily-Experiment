@@ -1,0 +1,159 @@
+<title>Acqua Alta</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400;1,500&display=swap" rel="stylesheet">
+<style>
+:root{ --bg:#9fc0c4; --ink:#14282b; --soft:rgba(20,40,43,.72); --night:0; color-scheme:light; }
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){ --bg:#060b14; --ink:#efe7d6; --soft:rgba(239,231,214,.7); --night:1; color-scheme:dark; }
+}
+:root[data-theme="dark"]{ --bg:#060b14; --ink:#efe7d6; --soft:rgba(239,231,214,.7); --night:1; color-scheme:dark; }
+*{box-sizing:border-box}
+html,body{margin:0; height:100%; overflow:hidden}
+body{background:var(--bg); color:var(--ink); font-family:"Cormorant Garamond",Georgia,"Times New Roman",serif; -webkit-font-smoothing:antialiased}
+#water{position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:crosshair}
+.cap{position:fixed; left:max(20px,env(safe-area-inset-left)); bottom:max(18px,env(safe-area-inset-bottom)); pointer-events:none; user-select:none}
+.cap h1{margin:0; font-size:clamp(40px,7vw,84px); font-style:italic; font-weight:500; line-height:.9; letter-spacing:-.01em}
+.cap p{margin:8px 0 0 3px; font-size:12px; letter-spacing:.26em; text-transform:uppercase; color:var(--soft); font-family:ui-sans-serif,system-ui,sans-serif}
+.hint{position:fixed; right:max(20px,env(safe-area-inset-right)); bottom:max(20px,env(safe-area-inset-bottom)); margin:0; font-style:italic; font-size:17px; color:var(--soft); pointer-events:none; user-select:none; transition:opacity 1.5s}
+@media (max-width:520px){ .hint{bottom:auto; top:max(16px,env(safe-area-inset-top))} }
+</style>
+
+<canvas id="water" aria-label="Venice seen only as its reflection in moving water. Touch the water to disturb it."></canvas>
+<div class="cap"><h1>Acqua Alta</h1><p>Venice &middot; the city, upside down</p></div>
+<p class="hint" id="hint">Touch the water.</p>
+
+<script>
+(()=>{
+const cv=document.getElementById("water"), hint=document.getElementById("hint");
+const gl=cv.getContext("webgl",{antialias:false,alpha:false,powerPreference:"low-power"});
+if(!gl){ hint.textContent="This piece needs WebGL, which is not available here."; return; }
+const VS="attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}";
+const FS=`precision highp float;
+uniform vec2 R; uniform float T; uniform float K; uniform vec3 P[8];
+float h1(float n){return fract(sin(n*127.1)*43758.5453);}
+float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y);}
+float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*ns(p);p=p*2.03+7.1;a*=.5;}return s;}
+vec3 pal(float h){
+  if(h<.17) return vec3(.86,.55,.38);   // terracotta
+  if(h<.34) return vec3(.93,.78,.52);   // ochre
+  if(h<.5)  return vec3(.90,.62,.60);   // rose
+  if(h<.66) return vec3(.94,.90,.80);   // istrian white
+  if(h<.83) return vec3(.78,.42,.33);   // venetian red
+  return vec3(.80,.80,.62);             // faded green
+}
+vec3 scene(vec2 q){
+  vec3 skyD=mix(vec3(.99,.84,.70),vec3(.56,.76,.90),smoothstep(.25,1.25,q.y));
+  vec3 skyN=mix(vec3(.17,.13,.30),vec3(.02,.03,.09),smoothstep(.25,1.25,q.y));
+  float st=step(.9965,h2(floor(q*vec2(120.,120.))))*smoothstep(.5,1.,q.y);
+  skyN+=st*vec3(.9,.9,1.);
+  float md=length(q-vec2(floor(q.x/2.6)*2.6+1.75,.9)); skyN+=smoothstep(.05,.04,md)*vec3(1.,.96,.82); skyN+=.12*exp(-md*7.)*vec3(.6,.65,.9);
+  vec3 col=mix(skyD,skyN,K);
+  float x=q.x*3.4, id=floor(x), fx=fract(x);
+  float tower=step(.87,h1(id));
+  float h=mix(.40+.32*h1(id+9.),.93,tower);
+  float inset=tower*.29+.004;
+  if(q.y>0.&&q.y<h&&fx>inset&&fx<1.-inset){
+    vec3 wall=pal(h1(id+3.));
+    wall*=.86+.2*ns(vec2(q.x*60.,q.y*9.));           // plaster, rain-streaked
+    wall*=mix(.62,1.,smoothstep(0.,.07,q.y));       // tide line
+    float lx=(fx-inset)/(1.-2.*inset);
+    float cols=mix(3.,1.,tower);
+    vec2 g=vec2(lx*cols,q.y/.105), gi=floor(g), gf=fract(g);
+    float top=step((gi.y+1.)*.105,h-.03);
+    float rect=step(.33,gf.x)*step(gf.x,.67)*step(.2,gf.y)*step(gf.y,.62);
+    float arch=step(length((gf-vec2(.5,.62))*vec2(1.,1.05)),.17);
+    float win=max(rect,arch)*top;
+    if(gi.y<.5) win*=step(abs(lx-.5),.5/cols)*step(1.5,cols)+step(cols,1.5)*0.;  // one water gate
+    float lit=step(.58,h2(gi+id*7.3));
+    vec3 glassD=vec3(.15,.20,.22), glassN=mix(vec3(.03,.03,.06),vec3(1.,.76,.38),lit);
+    vec3 wallN=wall*vec3(.30,.32,.46)+vec3(.02,.02,.05);
+    wallN+=lit*win*0.+ .10*vec3(1.,.7,.3)*lit*smoothstep(.5,.0,length(gf-vec2(.5,.45)))*top;
+    vec3 w=mix(wall,wallN,K);
+    w=mix(w,mix(glassD,glassN,K),win);
+    w*=mix(1.,.72,step(h-.02,q.y));                // cornice
+    col=w;
+  }
+  return col;
+}
+void main(){
+  vec2 uv=gl_FragCoord.xy/R; float v=1.-uv.y, asp=R.x/R.y; vec2 p=vec2(uv.x*asp,v);
+  float n1=fbm(vec2(p.x*3.,v*16.-T*.35)), n2=fbm(vec2(p.x*5.+3.,v*30.+T*.5));
+  vec2 off=vec2((n1-.5)*.075,(n2-.5)*.05)*(.22+v*1.25);
+  off.x+=sin(v*70.-T*2.)*.003*(.3+v);
+  float gl=0.;
+  for(int i=0;i<8;i++){
+    vec3 rp=P[i]; float age=T-rp.z;
+    if(age>0.&&age<7.){
+      vec2 d=p-rp.xy; d.y*=1.9; float r=length(d), front=age*.24;
+      float w=sin((r-front)*52.)*exp(-abs(r-front)*8.)*exp(-age*.65);
+      off+=d/(r+.001)*w*.028; gl+=w;
+    }
+  }
+  float sc=clamp(.95/asp,1.,1.6);
+  vec2 q=vec2(p.x+off.x+T*.006,v*1.12+off.y+.015)*sc;
+  vec3 c=scene(q);
+  vec3 lagoon=mix(vec3(.38,.58,.54),vec3(.02,.07,.10),K);
+  c=mix(c,lagoon,.10+.40*v*v);
+  float sp=pow(n2,6.)*1.6*(.2+v);
+  c+=mix(vec3(1.,.97,.9),vec3(.45,.55,.8),K)*sp*.28;
+  c+=gl*mix(.07,.05,K);
+  c*=1.-.18*pow(length(uv-.5)*1.25,2.);
+  gl_FragColor=vec4(c,1.);
+}`;
+function sh(t,s){ const o=gl.createShader(t); gl.shaderSource(o,s); gl.compileShader(o); if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(o)); return o; }
+const pr=gl.createProgram(); gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS)); gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS)); gl.linkProgram(pr);
+if(!gl.getProgramParameter(pr,gl.LINK_STATUS)){ console.error(gl.getProgramInfoLog(pr)); hint.textContent="The water could not be drawn on this device."; return; }
+gl.useProgram(pr);
+const buf=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,buf); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+const la=gl.getAttribLocation(pr,"a"); gl.enableVertexAttribArray(la); gl.vertexAttribPointer(la,2,gl.FLOAT,false,0,0);
+const uR=gl.getUniformLocation(pr,"R"), uT=gl.getUniformLocation(pr,"T"), uK=gl.getUniformLocation(pr,"K"), uP=gl.getUniformLocation(pr,"P[0]");
+
+let W=0,H=0,night=0,nightTarget=0;
+const rip=new Float32Array(24).fill(-99); let ri=0;
+const T0=performance.now();
+const now=()=>(performance.now()-T0)/1000+20;
+function drop(x,y,t){ rip[ri*3]=x; rip[ri*3+1]=y; rip[ri*3+2]=t; ri=(ri+1)%8; }
+function resize(){
+  const D=Math.min(1.5,window.devicePixelRatio||1); W=innerWidth; H=innerHeight;
+  cv.width=Math.round(W*D); cv.height=Math.round(H*D); gl.viewport(0,0,cv.width,cv.height);
+}
+function theme(){ nightTarget=getComputedStyle(document.documentElement).getPropertyValue("--night").trim()==="1"?1:0; }
+
+/* the water is never quite still: rain, and now and then something passing */
+let nextDrop=0, wake=null, nextWake=now()+6, lastTouch=-99;
+function ambient(t){
+  const asp=W/H;
+  if(t>nextDrop&&t-lastTouch>2.5){ drop(Math.random()*asp,.12+Math.random()*.8,t); nextDrop=t+.9+Math.random()*2.2; }
+  if(!wake&&t>nextWake){ const dir=Math.random()<.5?1:-1; wake={x:dir>0?-.1:asp+.1,y:.35+Math.random()*.45,dir,next:t}; }
+  if(wake){
+    if(t>wake.next){ drop(wake.x,wake.y+Math.sin(wake.x*5.)*.01,t); wake.x+=wake.dir*.11; wake.next=t+.42; }
+    if(wake.x<-.2||wake.x>asp+.2){ wake=null; nextWake=t+14+Math.random()*14; }
+  }
+}
+function frame(){
+  const t=now(); ambient(t);
+  night+=(nightTarget-night)*.06;
+  gl.uniform2f(uR,cv.width,cv.height); gl.uniform1f(uT,t); gl.uniform1f(uK,night); gl.uniform3fv(uP,rip);
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  requestAnimationFrame(frame);
+}
+let down=false, lastAt=0;
+function touch(e){
+  const t=now(); if(t-lastAt<.11) return; lastAt=t; lastTouch=t;
+  drop(e.clientX/W*(W/H),e.clientY/H,t); hint.style.opacity=0;
+}
+cv.addEventListener("pointerdown",e=>{ down=true; lastAt=0; touch(e); });
+cv.addEventListener("pointermove",e=>{ if(down) touch(e); });
+addEventListener("pointerup",()=>down=false); addEventListener("pointercancel",()=>down=false);
+addEventListener("resize",resize);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change",theme);
+new MutationObserver(theme).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+resize(); theme(); night=nightTarget;
+{ const t=now(), asp=W/H; drop(asp*.3,.4,t-1.6); drop(asp*.72,.62,t-.6); }
+setTimeout(()=>hint.style.opacity=0,15000);
+requestAnimationFrame(frame);
+})();
+</script>
