@@ -1,0 +1,153 @@
+<title>Fin del Mundo</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&display=swap" rel="stylesheet">
+<style>
+:root{ --ink:#1c1a17; --muted:rgba(28,26,23,.58); --rule:rgba(28,26,23,.3); --red:#c8371f; --bgc:#f3d9a4; --dark:0; color-scheme:light; }
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){ --ink:#f1ebdf; --muted:rgba(241,235,223,.6); --rule:rgba(241,235,223,.3); --red:#ff6a4a; --bgc:#2a1a08; --dark:1; color-scheme:dark; }
+}
+:root[data-theme="dark"]{ --ink:#f1ebdf; --muted:rgba(241,235,223,.6); --rule:rgba(241,235,223,.3); --red:#ff6a4a; --bgc:#2a1a08; --dark:1; color-scheme:dark; }
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bgc); color:var(--ink); font-family:"Fraunces",Georgia,"Times New Roman",serif; -webkit-font-smoothing:antialiased; overflow-x:hidden}
+.track{position:relative; height:calc(60 * 15vh + 100vh); --mx:50%}
+.meridian{position:absolute; left:var(--mx); top:50vh; bottom:50vh; border-left:1px solid var(--rule)}
+.tick{position:absolute; left:var(--mx); width:9px; margin-left:-4px; border-top:1px solid var(--rule)}
+.tick.five{width:19px; margin-left:-9px}
+.tick b{position:absolute; left:26px; top:-.62em; font-weight:400; font-size:11px; font-family:ui-sans-serif,system-ui,sans-serif; letter-spacing:.12em; color:var(--muted)}
+.place{position:absolute; width:min(42vw,520px); transform:translateY(-.62em)}
+.place.r{left:calc(var(--mx) + 62px)}
+.place.l{right:calc(100% - var(--mx) + 34px); text-align:right}
+.place h2{margin:0; font-weight:400; font-size:clamp(28px,4.6vw,60px); line-height:1; letter-spacing:-.015em}
+.place.big h2{font-size:clamp(46px,9vw,128px); font-style:italic; font-weight:500}
+.place.band h2{font-size:clamp(15px,1.7vw,20px); letter-spacing:.3em; text-transform:uppercase; color:var(--red); font-family:ui-sans-serif,system-ui,sans-serif; font-weight:600}
+.place p{margin:9px 0 0; font-style:italic; font-size:clamp(15px,1.5vw,19px); line-height:1.35; color:var(--muted); transform-origin:0 100%}
+.place.l p{transform-origin:100% 100%}
+.w{display:inline-block; white-space:nowrap}
+.c{display:inline-block; will-change:transform}
+.line{position:absolute; left:0; right:0; border-top:1px dashed var(--rule)}
+.line span{position:absolute; right:max(18px,env(safe-area-inset-right)); top:6px; font:11px ui-sans-serif,system-ui,sans-serif; letter-spacing:.2em; text-transform:uppercase; color:var(--muted)}
+.hud{position:fixed; left:0; right:0; top:0; z-index:5; display:flex; justify-content:space-between; align-items:flex-start; gap:12px; pointer-events:none;
+  padding:max(14px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) 34px max(18px,env(safe-area-inset-left));
+  background:linear-gradient(var(--bgc) 45%, transparent)}
+.lat{font-size:clamp(34px,6vw,76px); line-height:.9; font-weight:300; font-variant-numeric:tabular-nums; letter-spacing:-.02em}
+.lat small{display:block; margin-top:8px; font:11.5px ui-sans-serif,system-ui,sans-serif; letter-spacing:.24em; text-transform:uppercase; color:var(--muted)}
+.wind{text-align:right; font:11.5px ui-sans-serif,system-ui,sans-serif; letter-spacing:.24em; text-transform:uppercase; color:var(--muted); padding-top:6px}
+.wind b{display:block; margin-top:6px; color:var(--ink); font-weight:600}
+.go{position:fixed; left:0; right:0; bottom:max(18px,env(safe-area-inset-bottom)); text-align:center; font-style:italic; font-size:17px; color:var(--muted); pointer-events:none; transition:opacity 1s}
+.go i{display:block; font-style:normal; animation:bob 1.6s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(7px)}}
+.light{position:absolute; width:46px; height:112px; left:calc(var(--mx) - 23px); transform:translateY(-100%)}
+.light .beam{transform-origin:23px 14px; animation:flash 5s linear infinite}
+@keyframes flash{0%,6%{opacity:1}12%,100%{opacity:0}}
+@media (max-width:640px){
+  .track{--mx:30px}
+  .place,.place.l,.place.r{left:62px; right:auto; width:calc(100% - 78px); text-align:left}
+  .place.l p{transform-origin:0 100%}
+  .tick b{display:none}
+}
+@media (prefers-reduced-motion: reduce){ .go i,.light .beam{animation:none} }
+</style>
+
+<div class="hud">
+  <div class="lat"><span id="lat">0°00′</span><small>Latitude &middot; along 68° west</small></div>
+  <div class="wind">Wind<b id="wind">doldrums</b></div>
+</div>
+<main class="track" id="track"><div class="meridian"></div></main>
+<div class="go" id="go">scroll south<i>&darr;</i></div>
+
+<script>
+(()=>{
+const track=document.getElementById("track"), latEl=document.getElementById("lat"), windEl=document.getElementById("wind"), go=document.getElementById("go");
+const END=60, VH=15; // degrees of latitude; viewport-heights per degree (as vh units)
+const P=[
+ [0,"The Equator","Start here, in the forest of the Rio Negro, where every day is twelve hours long."],
+ [3.6,"Amazonas","Green to every edge. The rivers do the walking."],
+ [11,"Cobija","Rubber and Brazil nuts. The canopy starts to thin."],
+ [15.8,"Lake Titicaca","3,800 metres up."],
+ [16.5,"La Paz","A city poured into a canyon. A third of the air is gone."],
+ [20.1,"Salar de Uyuni","Salt to the horizon. After rain, the sky lies down on it."],
+ [22.9,"San Pedro de Atacama","The driest desert on Earth. At night the stars crowd in."],
+ [27.1,"Ojos del Salado","The highest volcano there is: 6,893 metres of cold ash."],
+ [32.65,"Aconcagua","Off to the west, the roof of the Americas. Below it, vines watered by snowmelt."],
+ [38.9,"Neuqu\u00e9n","Patagonia begins. From here the wind has a name."],
+ [40,"The Roaring Forties","",1],
+ [45.9,"Comodoro Rivadavia","An oil town on the Atlantic. Some days the gusts stop you walking."],
+ [50,"The Furious Fifties","",1],
+ [51.6,"R\u00edo Gallegos","Low roofs, long light, sheep past counting."],
+ [52.6,"Strait of Magellan","He came through in 1520 and named the ocean beyond it peaceful."],
+ [53.8,"R\u00edo Grande","Tierra del Fuego. The trees grow sideways."],
+ [54.8,"Ushuaia","Fin del mundo. The road stops here, and the city has made a name of it.",2],
+ [55.98,"Cape Horn","Nothing to the east or west but water, all the way round."],
+ [57.6,"Drake Passage","Hold on to something."],
+ [59.4,"Sixty South","Past here the map is only weather."]
+];
+const y=lat=>"calc("+(lat*VH)+"vh + 50vh)";
+// ticks
+for(let d=0;d<=END;d++){ const t=document.createElement("div"); t.className="tick"+(d%5?"":" five"); t.style.top=y(d); if(d%5===0&&d){ const b=document.createElement("b"); b.textContent=d+"\u00b0"; t.append(b);} track.append(t); }
+const tropic=document.createElement("div"); tropic.className="line"; tropic.style.top=y(23.44); const ts=document.createElement("span"); ts.textContent="Tropic of Capricorn"; tropic.append(ts); track.append(tropic);
+// the lighthouse in the Beagle Channel
+const lh=document.createElement("div"); lh.className="light"; lh.style.top=y(55.25);
+lh.innerHTML='<svg viewBox="0 0 46 112" width="46" height="112" aria-hidden="true"><g class="beam"><path d="M23 14 L-60 -4 L-60 32 Z" fill="var(--ink)" opacity=".16"/><path d="M23 14 L106 -4 L106 32 Z" fill="var(--ink)" opacity=".16"/><circle cx="23" cy="14" r="7" fill="#ffd45a"/></g><rect x="17" y="8" width="12" height="12" rx="2" fill="none" stroke="var(--ink)" stroke-width="1.5"/><path d="M15 8 L23 1 L31 8 Z" fill="var(--ink)"/><path d="M16 22 H30 L34 108 H12 Z" fill="var(--red)"/><path d="M14.7 52 H31.4 L32.7 80 H13.4 Z" fill="#f4efe6"/><path d="M8 108 H38" stroke="var(--ink)" stroke-width="2"/></svg>';
+track.append(lh);
+// places, letter by letter so the wind can get at them
+const places=P.map(([lat,name,line,kind],i)=>{
+  const el=document.createElement("section"); el.className="place "+(i%2?"l":"r")+(kind===1?" band":kind===2?" big":""); el.style.top=y(lat);
+  const h=document.createElement("h2"), chars=[];
+  name.split(" ").forEach((wd,k,arr)=>{ const w=document.createElement("span"); w.className="w";
+    for(const ch of wd){ const c=document.createElement("span"); c.className="c"; c.textContent=ch; w.append(c); chars.push(c); }
+    h.append(w); if(k<arr.length-1) h.append(" "); });
+  el.append(h); let p=null;
+  if(line){ p=document.createElement("p"); p.textContent=line; el.append(p); }
+  track.append(el);
+  return {lat,el,chars,p,i,w:Math.pow(Math.max(0,Math.min(1,(lat-30)/28)),1.4),still:true};
+});
+
+/* colour of the ground, by latitude */
+const STOPS={0:[[0,"#f1d59c"],[8,"#cfe0ae"],[14,"#dfe3bd"],[20,"#f4ead6"],[27,"#edd3bb"],[35,"#e6dccb"],[45,"#d5dcdd"],[54,"#d9e6ef"],[60,"#ffffff"]],
+             1:[[0,"#2b1a07"],[8,"#0e2415"],[14,"#1c2616"],[20,"#2b2622"],[27,"#2c1a1b"],[35,"#221d1a"],[45,"#151b21"],[54,"#08131f"],[60,"#000000"]]};
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+function ground(lat,dark){ const s=STOPS[dark]; let a=s[0],b=s[s.length-1];
+  for(let i=0;i<s.length-1;i++) if(lat>=s[i][0]&&lat<=s[i+1][0]){a=s[i];b=s[i+1];break;}
+  const t=b[0]===a[0]?0:(lat-a[0])/(b[0]-a[0]), A=hex(a[1]), B=hex(b[1]);
+  return "rgb("+A.map((v,i)=>Math.round(v+(B[i]-v)*t)).join(",")+")"; }
+const windName=l=>l<5?"doldrums":l<30?"trade winds":l<40?"westerlies":l<50?"roaring forties":l<59.5?"furious fifties":"screaming sixties";
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+let dark=0, lastBg="", lastLat=-1, drift=!reduce, idleAt=0, last=0;
+const readTheme=()=>{ dark=getComputedStyle(document.documentElement).getPropertyValue("--dark").trim()==="1"?1:0; lastBg=""; };
+function frame(ms){
+  const t=ms/1000, dt=Math.min(.05,(ms-last)/1000||0); last=ms;
+  const H=innerHeight, per=H*VH/100, max=END*per;
+  if(drift&&scrollY<max-1) scrollBy(0,Math.max(.6,dt*H*.05));
+  else if(!drift&&!reduce&&t-idleAt>25) drift=true;
+  const lat=Math.max(0,Math.min(END,scrollY/per));
+  if(Math.abs(lat-lastLat)>.004){
+    lastLat=lat; const d=Math.floor(lat+1e-6), m=Math.floor((lat-d)*60+1e-6);
+    latEl.textContent=d+"\u00b0"+String(m).padStart(2,"0")+"\u2032"+(lat>.01?" S":"");
+    windEl.textContent=windName(lat);
+    go.style.opacity=lat>1.2?0:1;
+  }
+  const bg=ground(lat,dark); if(bg!==lastBg){ lastBg=bg; document.documentElement.style.setProperty("--bgc",bg); }
+  if(!reduce) for(const p of places){
+    const near=Math.abs(p.lat-lat)<4.2, past=Math.max(0,lat-p.lat-1.1)*p.w;
+    if(!near||(p.w===0)){ if(!p.still){ p.chars.forEach(c=>c.style.transform=""); if(p.p) p.p.style.transform=""; p.still=true; } continue; }
+    p.still=false;
+    for(let j=0;j<p.chars.length;j++){
+      const g=Math.sin(t*1.7+j*.5+p.i)*.5+Math.sin(t*.63+j*.21+p.i*2.)*.5;
+      const tx=p.w*(5+g*9)+past*past*38*(1+j*.16), ty=p.w*g*2.5-past*past*6*Math.sin(j*1.3), r=p.w*g*7+past*9*(j%2?1:-1);
+      p.chars[j].style.transform="translate("+tx.toFixed(1)+"px,"+ty.toFixed(1)+"px) rotate("+r.toFixed(1)+"deg)";
+      p.chars[j].style.opacity=Math.max(0,1-past*.45).toFixed(2);
+    }
+    if(p.p){ const g=Math.sin(t*1.1+p.i)*.5+.5; p.p.style.transform="skewX("+(-p.w*(7+g*9)-past*10).toFixed(1)+"deg)"; p.p.style.opacity=Math.max(0,1-past*.6).toFixed(2); }
+  }
+  requestAnimationFrame(frame);
+}
+const hold=()=>{ drift=false; idleAt=performance.now()/1000; };
+for(const ev of ["wheel","touchstart","pointerdown","keydown"]) addEventListener(ev,hold,{passive:true});
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change",readTheme);
+new MutationObserver(readTheme).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+readTheme();
+requestAnimationFrame(frame);
+})();
+</script>
