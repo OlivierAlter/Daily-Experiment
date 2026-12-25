@@ -1,0 +1,154 @@
+<title>Partenze</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root{
+  --bg:#e9e4d8; --ink:#1d1c1a; --soft:rgba(29,28,26,.62); --line:rgba(29,28,26,.2);
+  --case:#2a2a2d; --flap:#19191b; --hinge:#000;
+  --g-main:#f4f1e8; --g-dim:#a7a398; --g-ok:#86d893; --g-late:#f2c14e; --g-bad:#ff7d6e;
+  --field:#f7f4ec;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0c0c0e; --ink:#ece7da; --soft:rgba(236,231,218,.62); --line:rgba(236,231,218,.2);
+    --case:#1a1a1d; --flap:#0b0b0c; --hinge:#000;
+    --g-main:#ffd66b; --g-dim:#9b8750; --g-ok:#8fe39a; --g-late:#ff9f43; --g-bad:#ff7d6e;
+    --field:#17171a;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0c0c0e; --ink:#ece7da; --soft:rgba(236,231,218,.62); --line:rgba(236,231,218,.2);
+  --case:#1a1a1d; --flap:#0b0b0c; --hinge:#000;
+  --g-main:#ffd66b; --g-dim:#9b8750; --g-ok:#8fe39a; --g-late:#ff9f43; --g-bad:#ff7d6e;
+  --field:#17171a;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--ink);font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:1080px;margin:0 auto;padding:clamp(18px,4vh,44px) max(16px,env(safe-area-inset-right)) 28px max(16px,env(safe-area-inset-left))}
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin-bottom:14px}
+h1{margin:0;font-weight:700;font-size:clamp(30px,7vw,58px);letter-spacing:-.02em;line-height:.95}
+h1 span{display:block;font-weight:400;font-size:.36em;letter-spacing:.3em;text-transform:uppercase;color:var(--soft);margin-top:.7em}
+#clock{font-variant-numeric:tabular-nums;font-size:clamp(18px,3.4vw,30px);font-weight:300;white-space:nowrap}
+.case{background:var(--case);border-radius:10px;padding:10px;box-shadow:0 18px 40px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.08)}
+.cols{display:flex;font-size:9.5px;letter-spacing:.22em;text-transform:uppercase;color:#8d8a82;padding:2px 2px 8px}
+.cols span:nth-child(1){flex:0 0 var(--c1)}.cols span:nth-child(2){flex:1}.cols span:nth-child(3){flex:0 0 var(--c3)}
+canvas{display:block;width:100%;cursor:pointer;touch-action:manipulation}
+form{display:flex;gap:8px;margin-top:16px}
+input{flex:1;min-width:0;font:inherit;font-size:16px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+input::placeholder{color:var(--soft);text-transform:none;letter-spacing:0}
+button{font:inherit;font-size:14px;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:8px;padding:12px 15px;cursor:pointer;white-space:nowrap}
+button.go{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+p.note{margin:16px 0 0;font-size:13.5px;line-height:1.5;color:var(--soft);max-width:60ch}
+input:focus-visible,button:focus-visible{outline:2px solid var(--g-late);outline-offset:2px}
+</style>
+<main>
+  <header><h1>Partenze<span>Departures · Udine</span></h1><div id="clock">00:00</div></header>
+  <div class="case">
+    <div class="cols" id="cols"><span>Time</span><span>Destination</span><span>Remarks</span></div>
+    <canvas id="board" aria-label="Split-flap departures board. Destinations are not places."></canvas>
+  </div>
+  <form id="f"><input id="q" maxlength="14" placeholder="Where to?" autocomplete="off" aria-label="Your destination"><button class="go" type="submit">Announce</button><button type="button" id="snd" aria-pressed="false">Sound</button></form>
+  <p class="note">The split-flap board was born in Udine, at Solari, and taught the stations of the world to rustle. This one lists trains to places that are not places. Touch a line to change it, or announce your own.</p>
+</main>
+<script>
+(()=>{
+const ORDER=" ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:.'-",N=ORDER.length,STEP=52;
+const DEST=['TOMORROW','CHILDHOOD','THE SEA','SOMEWHERE WARM','LAST SUMMER','HOME','NOWHERE YET','SECOND CHANCE','THE NORTH','SUNDAY','ELSEWHERE','THE LONG WAY','HER KITCHEN','FIRST SNOW','THE OTHER LIFE','SLEEP','A QUIET TOWN','THE BORDER','MORNING','BEFORE','AFTER','THE BEGINNING','A CLEAN SLATE','WHAT I MEANT','THE OLD HOUSE','SILENCE','YOUR VOICE','MIDNIGHT','THE ORCHARD','FORGIVENESS','NOT YET','ALMOST'];
+const REM=[['ON TIME',2],['ON TIME',2],['BOARDING',2],['GO NOW',2],['DELAYED',3],['DELAYED 1 YEAR',3],['SOON',3],['WAIT HERE',3],['VIA MEMORY',3],['ASK AGAIN',3],['PLATFORM 3',1],['PLATFORM 9',1],['ONE WAY',1],['STANDING ONLY',1],['CANCELLED',4],['TOO LATE',4],['NO RETURN',4],['LAST CALL',4]];
+const cv=document.getElementById('board'),cx=cv.getContext('2d'),colsEl=document.getElementById('cols'),clock=document.getElementById('clock');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let C=0,R=0,E=0,two=false,cw=0,ch=0,tw=0,th=0,gp=2,dpr=1,cells=[],entries=[],atlas=[],destW=14,remW=14,lastMin=0,bag=[];
+const rnd=a=>a[Math.floor(Math.random()*a.length)];
+function nextDest(){if(!bag.length)bag=DEST.filter(d=>d.length<=destW&&!entries.some(e=>e.dest===d)).sort(()=>Math.random()-.5);return bag.pop()||'ELSEWHERE'}
+function fmt(m){m=((m%1440)+1440)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')}
+function newEntry(dest){lastMin+=2+Math.floor(Math.random()*16);const r=rnd(REM);return{time:fmt(lastMin),dest:dest||nextDest(),rem:r[0],rc:r[1]}}
+function css(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
+function buildAtlas(){
+  const cols=[css('--g-dim'),css('--g-main'),css('--g-ok'),css('--g-late'),css('--g-bad')],flap=css('--flap');
+  atlas=cols.map(col=>{const a=document.createElement('canvas');a.width=tw*N;a.height=th;const g=a.getContext('2d');
+    g.textAlign='center';g.textBaseline='middle';g.font=`700 ${Math.round(th*.72)}px "Helvetica Neue","Arial Narrow",Arial,sans-serif`;
+    for(let i=0;i<N;i++){const x=i*tw;g.fillStyle=flap;rr(g,x,0,tw,th,Math.max(2,tw*.12));g.fill();
+      const gr=g.createLinearGradient(0,0,0,th);gr.addColorStop(0,'rgba(255,255,255,.09)');gr.addColorStop(.5,'rgba(255,255,255,0)');gr.addColorStop(.5,'rgba(0,0,0,.18)');gr.addColorStop(1,'rgba(255,255,255,.03)');
+      g.fillStyle=gr;g.fillRect(x,0,tw,th);
+      g.fillStyle=col;g.save();g.beginPath();g.rect(x,0,tw,th);g.clip();
+      const c=ORDER[i],m=g.measureText(c).width,s=Math.min(1,tw*.82/m);g.translate(x+tw/2,th*.53);g.scale(s,1);g.fillText(c,0,0);g.restore()}
+    return a});
+}
+function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
+function setup(){
+  const W=cv.parentElement.clientWidth-20;dpr=Math.min(2.5,devicePixelRatio||1);
+  C=W<600?20:Math.min(34,Math.floor(W/30));two=C<32;
+  E=two?5:8;if(two&&innerHeight>760)E=6;R=two?E*2:E;
+  cw=Math.floor(W*dpr/C);ch=Math.round(cw*1.5);gp=Math.max(2,Math.round(cw*.09));tw=cw-gp;th=ch-gp;
+  cv.width=C*cw;cv.height=R*ch;cv.style.aspectRatio=cv.width+'/'+cv.height;
+  remW=14;destW=two?C-6:C-6-remW-1;
+  colsEl.style.setProperty('--c1',(6*cw/dpr)+'px');colsEl.style.setProperty('--c3',(two?0:remW*cw/dpr)+'px');colsEl.lastElementChild.style.display=two?'none':'';
+  buildAtlas();cells=[];for(let i=0;i<R*C;i++)cells.push({cur:0,tgt:0,p:0,delay:0,col:1,ncol:1,dirty:true});
+  const d=new Date();lastMin=d.getHours()*60+d.getMinutes();
+  if(entries.length)entries.forEach(e=>{e.dest=e.dest.slice(0,destW)});
+  while(entries.length<E)entries.push(newEntry());entries.length=E;
+  cx.fillStyle=css('--case');cx.fillRect(0,0,cv.width,cv.height);
+  compose();
+}
+function compose(){
+  const rows=[],cols=[];
+  for(const e of entries){
+    if(two){rows.push((e.time+' '+e.dest).padEnd(C).slice(0,C));cols.push(Array(C).fill(1).fill(0,0,5));
+      rows.push(('      '+e.rem).padEnd(C).slice(0,C));cols.push(Array(C).fill(e.rc))}
+    else{rows.push((e.time+' '+e.dest.padEnd(destW)+' '+e.rem).padEnd(C).slice(0,C));const a=Array(C).fill(1).fill(0,0,5);a.fill(e.rc,C-remW);cols.push(a)}
+  }
+  for(let r=0;r<R;r++)for(let c=0;c<C;c++){const k=cells[r*C+c],t=Math.max(0,ORDER.indexOf(rows[r][c]));
+    k.ncol=cols[r][c];
+    if(t!==k.tgt||k.cur!==t){k.tgt=t;if(k.cur===t&&k.p===0){}else if(k.delay<=0&&k.p===0)k.delay=c*16+r*26}
+    if(reduce){k.cur=k.tgt;k.p=0;k.delay=0;k.col=k.ncol}
+    k.dirty=true}
+}
+function drawCell(i){
+  const k=cells[i],x=(i%C)*cw+(gp>>1),y=Math.floor(i/C)*ch+(gp>>1),h2=th/2,A=atlas[k.col];
+  if(k.p===0){cx.drawImage(A,k.cur*tw,0,tw,th,x,y,tw,th)}
+  else{const nx=(k.cur+1)%N,p=k.p;
+    cx.drawImage(A,nx*tw,0,tw,h2,x,y,tw,h2);cx.drawImage(A,k.cur*tw,h2,tw,h2,x,y+h2,tw,h2);
+    if(p<.5){const s=Math.cos(p*Math.PI);cx.drawImage(A,k.cur*tw,0,tw,h2,x,y+h2-h2*s,tw,h2*s);cx.fillStyle=`rgba(0,0,0,${(1-s)*.45})`;cx.fillRect(x,y+h2-h2*s,tw,h2*s)}
+    else{const s=-Math.cos(p*Math.PI);cx.drawImage(A,nx*tw,h2,tw,h2,x,y+h2,tw,h2*s);cx.fillStyle=`rgba(0,0,0,${(1-s)*.35})`;cx.fillRect(x,y+h2,tw,h2*s)}}
+  cx.fillStyle='rgba(0,0,0,.85)';cx.fillRect(x,y+h2-Math.max(1,dpr*.5),tw,Math.max(1,Math.round(dpr)));
+}
+let last=0,clicks=0,busy=0;
+function frame(t){
+  const dt=Math.min(80,t-last||16);last=t;clicks=0;busy=0;
+  for(let i=0;i<cells.length;i++){const k=cells[i];
+    if(k.cur!==k.tgt){busy++;
+      if(k.delay>0){k.delay-=dt}
+      else{k.col=k.ncol;k.p+=dt/STEP;while(k.p>=1){k.cur=(k.cur+1)%N;k.p-=1;clicks++;if(k.cur===k.tgt){k.p=0;break}}k.dirty=true}}
+    else if(k.col!==k.ncol){k.col=k.ncol;k.dirty=true}
+    if(k.dirty){drawCell(i);k.dirty=false}}
+  if(clicks)tick(Math.min(4,clicks));
+  requestAnimationFrame(frame);
+}
+/* sound */
+let ac=null,buf=null,sndOn=false;
+function tick(n){if(!sndOn||!ac)return;const now=ac.currentTime;
+  for(let i=0;i<n;i++){const s=ac.createBufferSource(),g=ac.createGain();s.buffer=buf;s.playbackRate.value=.8+Math.random()*.6;g.gain.value=.05+Math.random()*.05;s.connect(g).connect(ac.destination);s.start(now+i*.011)}}
+document.getElementById('snd').addEventListener('click',e=>{
+  sndOn=!sndOn;e.currentTarget.setAttribute('aria-pressed',sndOn);e.currentTarget.textContent=sndOn?'Sound on':'Sound';
+  if(sndOn&&!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)();const n=Math.floor(ac.sampleRate*.03);buf=ac.createBuffer(1,n,ac.sampleRate);const d=buf.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,5)}catch(_){sndOn=false}}
+  if(ac&&ac.state==='suspended')ac.resume();
+});
+/* interaction */
+cv.addEventListener('click',e=>{const b=cv.getBoundingClientRect(),row=Math.floor((e.clientY-b.top)/b.height*R),i=Math.max(0,Math.min(E-1,two?row>>1:row));
+  const keep=entries[i].time;entries[i]=newEntry();lastMin-=0;entries[i].time=keep;compose();hold()});
+document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();const q=document.getElementById('q');
+  const s=q.value.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z0-9:.'\- ]/g,' ').replace(/\s+/g,' ').trim().slice(0,destW);
+  if(!s)return;const i=Math.min(E-1,2),t=entries[i].time;entries[i]=newEntry(s);entries[i].time=t;q.value='';q.blur();compose();hold()});
+let depT=0;function hold(){clearTimeout(depT);depT=setTimeout(depart,8500)}
+function depart(){if(document.hidden||busy>C){hold();return}entries.shift();entries.push(newEntry());compose();depT=setTimeout(depart,7000)}
+function clk(){const d=new Date();clock.textContent=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0')}
+setInterval(clk,1000);clk();
+function retheme(){buildAtlas();cells.forEach(k=>k.dirty=true)}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',retheme);
+new MutationObserver(retheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+let rz=0,lw=innerWidth;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(Math.abs(innerWidth-lw)>20){lw=innerWidth;setup()}},250)});
+setup();requestAnimationFrame(frame);depT=setTimeout(depart,6500);
+window.__pz={get busy(){return busy},get rows(){return entries.map(e=>e.time+' '+e.dest+' / '+e.rem)}};
+})();
+</script>
