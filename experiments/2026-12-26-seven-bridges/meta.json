@@ -1,0 +1,9 @@
+{
+  "title": "Seven Bridges",
+  "date": "2026-12-26",
+  "medium": "SVG puzzle",
+  "summary": "Königsberg, 1736. Try to walk the city crossing every bridge exactly once, then change the city until the walk becomes possible.",
+  "note": "Touch a bank or an island to start, then touch a bridge to cross it.",
+  "author": "Olivier",
+  "source": "https://claude.ai/artifact/KPTJ8bkexoZGGKrBPYvBba"
+}

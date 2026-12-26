@@ -1,0 +1,174 @@
+<title>Seven Bridges</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root{
+  --bg:#f3eddf; --land:#ece4d0; --block:#d9cfb6; --river:#9fbccc; --river2:#8aabbd;
+  --ink:#2a241c; --soft:rgba(42,36,28,.64); --line:rgba(42,36,28,.22);
+  --bridge:#6f4e33; --done:#c8452f; --walker:#1f1b16; --odd:#c8452f; --chip:#fbf8f0;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#12161b; --land:#1c2229; --block:#2a323b; --river:#0f3c55; --river2:#12496a;
+    --ink:#ece6d8; --soft:rgba(236,230,216,.64); --line:rgba(236,230,216,.22);
+    --bridge:#c9b38c; --done:#ff8a5c; --walker:#fff4dc; --odd:#ff8a5c; --chip:#1c2229;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#12161b; --land:#1c2229; --block:#2a323b; --river:#0f3c55; --river2:#12496a;
+  --ink:#ece6d8; --soft:rgba(236,230,216,.64); --line:rgba(236,230,216,.22);
+  --bridge:#c9b38c; --done:#ff8a5c; --walker:#fff4dc; --odd:#ff8a5c; --chip:#1c2229;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--ink);font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;-webkit-text-size-adjust:100%}
+main{max-width:min(920px,calc(62vh*1.3333 + 28px));margin:0 auto;padding:clamp(16px,3.5vh,36px) max(14px,env(safe-area-inset-right)) 26px max(14px,env(safe-area-inset-left))}
+h1{margin:0;font-weight:500;font-size:clamp(30px,6.4vw,52px);letter-spacing:-.01em;line-height:1}
+.sub{margin:.5em 0 14px;font-size:clamp(14px,1.9vw,17px);color:var(--soft);line-height:1.45;max-width:52ch}
+svg{display:block;width:100%;height:auto;border-radius:12px;background:var(--land);border:1px solid var(--line);touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.river{fill:var(--river);stroke:var(--river);stroke-width:10;stroke-linejoin:round}
+.wave{fill:none;stroke:var(--river2);stroke-width:1.2;stroke-linecap:round;stroke-dasharray:7 13;animation:flow 6s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-40}}
+.isle{fill:var(--land);stroke:var(--land);stroke-width:4}
+.blk{fill:var(--block)}
+.br{stroke:var(--bridge);stroke-width:9;stroke-linecap:butt;transition:stroke .3s,opacity .4s}
+.br.x{stroke:var(--done)}
+.rail{stroke:var(--land);stroke-width:1.4;opacity:.75;pointer-events:none}
+.hit{stroke:transparent;stroke-width:28;cursor:pointer}
+.off{opacity:0;pointer-events:none}
+.num{font:600 9px "Avenir Next","Gill Sans",system-ui,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.numbg{fill:var(--done);pointer-events:none}
+.node{cursor:pointer}
+.node circle{fill:var(--chip);stroke:var(--ink);stroke-width:1.2;transition:stroke .3s,stroke-width .3s}
+.node text{font:600 11px "Avenir Next","Gill Sans",system-ui,sans-serif;fill:var(--ink);text-anchor:middle;dominant-baseline:central}
+.node.odd circle{stroke:var(--odd)}.node.odd text{fill:var(--odd)}
+.node.here circle{stroke-width:3}
+.node .halo{fill:none;stroke:var(--ink);stroke-width:1;opacity:0}
+.pick .node .halo{animation:halo 1.6s ease-out infinite}
+@keyframes halo{from{r:11px;opacity:.6}to{r:22px;opacity:0}}
+.lbl{font:italic 8.5px "Iowan Old Style",Georgia,serif;fill:var(--soft);text-anchor:middle;pointer-events:none}
+#walker{fill:var(--walker);stroke:var(--land);stroke-width:1.5;pointer-events:none}
+.trail{fill:none;stroke:var(--done);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1 4;opacity:.8;pointer-events:none}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+#status{flex:1 1 240px;font-size:clamp(15px,2vw,18px);line-height:1.4;min-height:2.8em}
+#status b{font-weight:600}
+button{font:inherit;font-size:14px;color:var(--ink);background:var(--chip);border:1px solid var(--line);border-radius:999px;padding:9px 14px;cursor:pointer}
+button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.seg{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.seg span{font:11px "Avenir Next","Gill Sans",system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--soft);align-self:center;margin-right:4px}
+.note{margin:16px 0 0;font-size:13.5px;line-height:1.55;color:var(--soft);max-width:64ch}
+button:focus-visible,.node:focus-visible{outline:2px solid var(--done);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.wave,.pick .node .halo{animation:none}}
+</style>
+<main>
+  <h1>Seven Bridges</h1>
+  <p class="sub">Königsberg, 1736. Walk through the city crossing every bridge once, and only once.</p>
+  <svg id="map" viewBox="0 0 400 300" role="img" aria-label="Map of a river with an island, an eastern district and seven bridges">
+    <path class="river" id="river" d="M-10 95 L250 95 Q330 92 410 58 L410 108 Q330 126 276 150 Q330 174 410 192 L410 242 Q330 208 250 205 L-10 205 Z"/>
+    <path class="wave" d="M-10 110 H232 Q320 108 410 76"/><path class="wave" d="M-10 190 H232 Q320 192 410 224"/><path class="wave" d="M-10 150 H78"/>
+    <ellipse class="isle" id="isle" cx="150" cy="150" rx="66" ry="31"/>
+    <g id="blocks"></g>
+    <g id="bridges"></g>
+    <path class="trail" id="trail" d=""/>
+    <text class="lbl" x="150" y="30">north bank</text><text class="lbl" x="150" y="282">south bank</text><text class="lbl" x="150" y="170">Kneiphof</text><text class="lbl" x="352" y="170">Lomse</text>
+    <g id="nodes"></g>
+    <circle id="walker" r="5.5" cx="-20" cy="-20"/>
+  </svg>
+  <div class="bar"><div id="status" aria-live="polite"></div><button id="reset" type="button">Start over</button></div>
+  <div class="seg"><span>The city</span><button type="button" data-c="7" aria-pressed="true">1736, seven bridges</button><button type="button" data-c="8">Build an eighth</button><button type="button" data-c="5">Today, five</button></div>
+  <p class="note">The numbers count the bridges touching each piece of land. Leonhard Euler looked only at those numbers, proved the walk impossible, and in doing so began graph theory. Touch a bank or an island to start, then touch a bridge to cross it.</p>
+</main>
+<script>
+(()=>{
+const NS='http://www.w3.org/2000/svg',$=s=>document.querySelector(s);
+const el=(n,a,p)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e};
+const NODES={N:{x:150,y:58,name:'the north bank'},S:{x:150,y:244,name:'the south bank'},I:{x:150,y:150,name:'the island'},E:{x:352,y:150,name:'Lomse'}};
+const BR=[
+ {a:'N',b:'I',x1:112,y1:93,x2:112,y2:126,in:[7,8]},
+ {a:'N',b:'I',x1:188,y1:93,x2:188,y2:126,in:[7,8,5]},
+ {a:'S',b:'I',x1:112,y1:207,x2:112,y2:174,in:[7,8]},
+ {a:'S',b:'I',x1:188,y1:207,x2:188,y2:174,in:[7,8,5]},
+ {a:'I',b:'E',x1:214,y1:150,x2:279,y2:150,in:[7,8,5]},
+ {a:'N',b:'E',x1:330,y1:84,x2:330,y2:134,in:[7,8,5]},
+ {a:'S',b:'E',x1:330,y1:216,x2:330,y2:166,in:[7,8,5]},
+ {a:'N',b:'S',x1:40,y1:93,x2:40,y2:207,in:[8]}
+];
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const map=$('#map'),status=$('#status'),trail=$('#trail'),walker=$('#walker');
+let cfg=7,cur=null,crossed=[],moving=false,demo=true,demoT=0,pts=[],tries=0;
+/* city blocks */
+(function(){const g=$('#blocks'),river=$('#river'),isle=$('#isle');let s=7;const r=()=>(s=(s*16807)%2147483647)/2147483647;
+  const pt=map.createSVGPoint();const wet=(x,y)=>{pt.x=x;pt.y=y;try{const inI=isle.isPointInFill(pt);return river.isPointInFill(pt)&&!inI}catch(_){return true}};
+  for(let i=0;i<260;i++){const w=6+r()*12,h=5+r()*9,x=r()*(400-w),y=r()*(300-h);
+    if([[x-4,y-4],[x+w+4,y-4],[x-4,y+h+4],[x+w+4,y+h+4],[x+w/2,y+h/2]].some(p=>wet(p[0],p[1])))continue;
+    let near=false;for(const k in NODES){const n=NODES[k];if(Math.abs(x+w/2-n.x)<26&&Math.abs(y+h/2-n.y)<24)near=true}
+    for(const b of BR){if(Math.abs(x+w/2-b.x1)<14&&Math.abs(y+h/2-(b.y1+b.y2)/2)<Math.abs(b.y2-b.y1)/2+16)near=true}
+    if(near||y<38&&x>90&&x<210||y>270&&x>90&&x<210)continue;
+    el('rect',{class:'blk',x:x.toFixed(1),y:y.toFixed(1),width:w.toFixed(1),height:h.toFixed(1),rx:1},g)}
+})();
+/* bridges and nodes */
+const bg=$('#bridges');
+BR.forEach((b,i)=>{const g=el('g',{},bg);b.g=g;
+  b.line=el('line',{class:'br',x1:b.x1,y1:b.y1,x2:b.x2,y2:b.y2},g);
+  const dx=b.x2-b.x1,dy=b.y2-b.y1,L=Math.hypot(dx,dy),nx=-dy/L*2.6,ny=dx/L*2.6;
+  el('line',{class:'rail',x1:b.x1+nx,y1:b.y1+ny,x2:b.x2+nx,y2:b.y2+ny,'stroke-dasharray':'2 3'},g);el('line',{class:'rail',x1:b.x1-nx,y1:b.y1-ny,x2:b.x2-nx,y2:b.y2-ny,'stroke-dasharray':'2 3'},g);
+  b.badge=el('g',{style:'display:none'},g);el('circle',{class:'numbg',cx:(b.x1+b.x2)/2,cy:(b.y1+b.y2)/2,r:7},b.badge);b.t=el('text',{class:'num',x:(b.x1+b.x2)/2,y:(b.y1+b.y2)/2},b.badge);
+  const h=el('line',{class:'hit',x1:b.x1,y1:b.y1,x2:b.x2,y2:b.y2},g);h.addEventListener('click',()=>{user();tapBridge(i)});
+});
+const ng=$('#nodes');
+for(const k in NODES){const n=NODES[k],g=el('g',{class:'node',tabindex:0,role:'button','aria-label':'Start from '+n.name},ng);n.g=g;
+  el('circle',{class:'halo',cx:n.x,cy:n.y,r:11},g);el('circle',{cx:n.x,cy:n.y,r:11},g);n.t=el('text',{x:n.x,y:n.y+.5},g);
+  const go=()=>{user();tapNode(k)};g.addEventListener('click',go);g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}})}
+const active=()=>BR.filter(b=>b.in.includes(cfg));
+const deg=k=>active().filter(b=>b.a===k||b.b===k).length;
+const free=k=>active().filter(b=>!crossed.includes(b)&&(b.a===k||b.b===k));
+function paint(){
+  BR.forEach(b=>{const on=b.in.includes(cfg);b.g.classList.toggle('off',!on);const i=crossed.indexOf(b);b.line.classList.toggle('x',i>=0);b.badge.style.display=i>=0?'':'none';b.t.textContent=i+1});
+  for(const k in NODES){const n=NODES[k],d=deg(k);n.t.textContent=d;n.g.classList.toggle('odd',d%2===1);n.g.classList.toggle('here',cur===k)}
+  map.classList.toggle('pick',cur===null&&!demo);
+  trail.setAttribute('d',pts.length?'M'+pts.map(p=>p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' L'):'');
+  if(cur){walker.setAttribute('cx',NODES[cur].x);walker.setAttribute('cy',NODES[cur].y-17)}else{walker.setAttribute('cx',-20)}
+}
+function say(h){status.innerHTML=h}
+function reset(){cur=null;crossed=[];pts=[];moving=false;paint();
+  say(demo?'A walker is trying. Touch a bank or an island to try yourself.':'Touch a bank or an island to choose where your walk begins.')}
+function tapNode(k){if(moving)return;if(cur!==null&&crossed.length){return}cur=k;pts=[[NODES[k].x,NODES[k].y-17]];paint();say('You stand on <b>'+NODES[k].name+'</b>. Touch a bridge that leaves it.')}
+function tapBridge(i){const b=BR[i];if(moving||!b.in.includes(cfg))return;
+  if(cur===null){say('First choose where to begin: touch one of the four numbers.');return}
+  if(crossed.includes(b)){say('That bridge is already crossed. Each one only once.');return}
+  if(b.a!==cur&&b.b!==cur){say('That bridge does not touch <b>'+NODES[cur].name+'</b>, where you are standing.');return}
+  cross(b)}
+function cross(b,done){
+  const from=cur,to=b.a===cur?b.b:b.a,fa=b.a===from;
+  const p0=[NODES[from].x,NODES[from].y-17],p1=fa?[b.x1,b.y1]:[b.x2,b.y2],p2=fa?[b.x2,b.y2]:[b.x1,b.y1],p3=[NODES[to].x,NODES[to].y-17];
+  const seg=[p0,p1,p2,p3],len=[0,1,2].map(i=>Math.hypot(seg[i+1][0]-seg[i][0],seg[i+1][1]-seg[i][1])),tot=len[0]+len[1]+len[2];
+  moving=true;crossed.push(b);const base=pts.slice(),t0=performance.now(),dur=reduce?1:Math.min(1100,260+tot*4.2);
+  NODES[from].g.classList.remove('here');
+  (function step(t){let u=Math.min(1,(t-t0)/dur);u=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2;let d=u*tot,i=0;while(i<2&&d>len[i]){d-=len[i];i++}
+    const f=len[i]?d/len[i]:1,x=seg[i][0]+(seg[i+1][0]-seg[i][0])*f,y=seg[i][1]+(seg[i+1][1]-seg[i][1])*f;
+    walker.setAttribute('cx',x);walker.setAttribute('cy',y);
+    pts=base.concat(seg.slice(1,i+1),[[x,y]]);trail.setAttribute('d','M'+pts.map(p=>p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' L'));
+    if(u<1){requestAnimationFrame(step);return}
+    pts=base.concat(seg.slice(1));cur=to;moving=false;paint();verdict();if(done)done()})(t0);
+  b.line.classList.add('x');
+}
+function verdict(){
+  const left=active().length-crossed.length;
+  if(left===0){say(demo?'<b>Every bridge, once.</b> With this many bridges it can be done.':'<b>Every bridge, once.</b> You did what Königsberg never could in 1736. Notice where you had to begin and end: the two odd numbers.');return 'won'}
+  if(!free(cur).length){tries++;
+    const odd=Object.keys(NODES).filter(k=>deg(k)%2).length;
+    say('<b>Stuck on '+NODES[cur].name+'</b> with '+left+(left===1?' bridge':' bridges')+' left. '+(odd>2?'All four numbers are odd, and a walk can only begin and end on odd ones, so two is the limit. Euler, 1736: it cannot be done.':'It can be done here, but only by starting on an odd number.'));return 'stuck'}
+  say(crossed.length+' crossed, '+left+' to go. You stand on <b>'+NODES[cur].name+'</b>.');return 'go'}
+/* demo walker */
+function demoStep(){if(!demo)return;
+  if(cur===null){const ks=Object.keys(NODES);cur=ks[Math.floor(Math.random()*4)];pts=[[NODES[cur].x,NODES[cur].y-17]];paint();demoT=setTimeout(demoStep,500);return}
+  const f=free(cur);if(!f.length||crossed.length===active().length){demoT=setTimeout(()=>{if(demo){reset();demoT=setTimeout(demoStep,600)}},2600);return}
+  cross(f[Math.floor(Math.random()*f.length)],()=>{if(demo)demoT=setTimeout(demoStep,reduce?900:260)})}
+function user(){if(!demo)return;demo=false;clearTimeout(demoT);if(!moving){reset()}else{const w=setInterval(()=>{if(!moving){clearInterval(w);reset()}},60)}}
+$('#reset').addEventListener('click',()=>{user();if(!moving)reset()});
+document.querySelectorAll('[data-c]').forEach(b=>b.addEventListener('click',()=>{if(moving)return;demo=false;clearTimeout(demoT);cfg=+b.dataset.c;
+  document.querySelectorAll('[data-c]').forEach(o=>o.setAttribute('aria-pressed',o===b));reset();
+  say(cfg===8?'An eighth bridge joins the two banks. Two numbers turn even. Try again, and mind where you start.':cfg===5?'Two bridges were lost in the war. Five stand where the seven did. Try the walk now.':'The seven bridges of 1736. Touch a bank or an island to begin.')}));
+reset();demoT=setTimeout(demoStep,700);
+window.__sb={get s(){return{cur,n:crossed.length,demo,moving,tries,txt:status.textContent}}};
+})();
+</script>
