@@ -1,0 +1,158 @@
+<title>Mouvement</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root{
+  --bg:#efeadf; --ink:#22201c; --soft:rgba(34,32,28,.64); --line:rgba(34,32,28,.2);
+  --plate:#dcd5c6; --plate2:#cfc7b6; --rim:#a9a08c; --brass:#c9a04a; --brassd:#8f6d27; --steel:#8d97a3; --steeld:#5b6570;
+  --ruby:#c2185b; --hand:#27469a; --chip:#faf7f0; --accent:#c2185b;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#101114; --ink:#ece7dc; --soft:rgba(236,231,220,.64); --line:rgba(236,231,220,.2);
+    --plate:#24262b; --plate2:#1c1e22; --rim:#3b3e45; --brass:#b98f3d; --brassd:#6f5420; --steel:#9aa5b1; --steeld:#515a64;
+    --ruby:#e0407f; --hand:#8fb0ff; --chip:#1c1e22; --accent:#e0407f;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#101114; --ink:#ece7dc; --soft:rgba(236,231,220,.64); --line:rgba(236,231,220,.2);
+  --plate:#24262b; --plate2:#1c1e22; --rim:#3b3e45; --brass:#b98f3d; --brassd:#6f5420; --steel:#9aa5b1; --steeld:#515a64;
+  --ruby:#e0407f; --hand:#8fb0ff; --chip:#1c1e22; --accent:#e0407f;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--ink);font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;-webkit-text-size-adjust:100%}
+main{max-width:min(560px,calc(60vh*.86 + 28px));min-width:min(100%,300px);margin:0 auto;padding:clamp(14px,3vh,30px) max(14px,env(safe-area-inset-right)) 24px max(14px,env(safe-area-inset-left))}
+h1{margin:0;font-weight:500;font-style:italic;font-size:clamp(32px,7vw,50px);line-height:1}
+.sub{margin:.5em 0 6px;font-size:clamp(14px,1.9vw,16px);color:var(--soft);line-height:1.45}
+svg{display:block;width:100%;height:auto;touch-action:none;-webkit-user-select:none;user-select:none}
+.plate{fill:var(--plate);stroke:var(--rim);stroke-width:5}
+.perl{fill:none;stroke:var(--plate2);stroke-width:1.1}
+.wheel{fill:var(--brass);stroke:var(--brassd);stroke-width:.6;fill-rule:evenodd}
+.pin{fill:var(--steel);stroke:var(--steeld);stroke-width:.5}
+.steel{fill:var(--steel);stroke:var(--steeld);stroke-width:.6;fill-rule:evenodd}
+.jewel{fill:var(--ruby);stroke:var(--brassd);stroke-width:1.2}
+.spring{fill:none;stroke:var(--hand);stroke-width:.7}
+.hand{stroke:var(--hand);stroke-linecap:round}
+.tick{stroke:var(--steeld);stroke-width:1.2;opacity:.55}
+.crown{fill:var(--steel);stroke:var(--steeld);stroke-width:1;cursor:ns-resize}
+.knurl{stroke:var(--steeld);stroke-width:1;pointer-events:none}
+.lbl{font:italic 7px "Iowan Old Style",Georgia,serif;fill:var(--soft);pointer-events:none}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+#status{flex:1 1 100%;font-size:clamp(15px,2vw,17px);line-height:1.4;min-height:2.8em;font-variant-numeric:tabular-nums}
+#status b{font-weight:600}
+.res{flex:1 1 100%;height:5px;border-radius:3px;background:var(--line);overflow:hidden}
+.res i{display:block;height:100%;width:50%;background:var(--accent);border-radius:3px}
+button{font:inherit;font-size:14px;color:var(--ink);background:var(--chip);border:1px solid var(--line);border-radius:999px;padding:10px 15px;cursor:pointer;touch-action:manipulation}
+button.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+<main>
+  <h1>Mouvement</h1>
+  <p class="sub">La Chaux-de-Fonds, the watchmakers' city. A movement laid open, keeping your time for as long as its spring lasts. Wind it with the button, or drag the crown.</p>
+  <svg id="w" viewBox="0 0 372 400" role="img" aria-label="An open mechanical watch movement with turning gears, a swinging balance wheel and three hands">
+    <circle class="plate" cx="180" cy="208" r="174"/>
+    <g id="perl"></g>
+    <g transform="translate(180 208) scale(1.12) translate(-158 -224)"><g id="ticks"></g>
+    <g id="gB"></g><g id="gR"></g><g id="gC"></g><g id="gT"></g><g id="gF"></g><g id="gE"></g>
+    <g id="gP"></g><g id="gBal"></g>
+    <line class="hand" id="hH" x1="180" y1="172" x2="180" y2="122" stroke-width="4.2"/>
+    <line class="hand" id="hM" x1="180" y1="175" x2="180" y2="96" stroke-width="2.8"/>
+    <line class="hand" id="hS" x1="0" y1="6" x2="0" y2="-21" stroke-width="1.1"/>
+    <circle cx="180" cy="165" r="3.2" fill="var(--hand)"/>
+    <text class="lbl" x="66" y="92">barrel</text><text class="lbl" x="246" y="262">train</text><text class="lbl" x="196" y="352">balance</text>
+    </g>
+    <g id="crown"><rect class="crown" x="352" y="186" width="16" height="44" rx="3"/><g id="kn"></g></g>
+  </svg>
+  <div class="bar"><div id="status" aria-live="off"></div><div class="res" aria-hidden="true"><i id="res"></i></div>
+    <button class="main" id="wind" type="button">Wind</button><button id="set" type="button">Set to now</button><button id="snd" type="button" aria-pressed="false">Tick sound</button></div>
+</main>
+<script>
+(()=>{
+const NS='http://www.w3.org/2000/svg',$=s=>document.querySelector(s),TAU=Math.PI*2;
+const el=(n,a,p)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e};
+const P=(r,a)=>(r*Math.cos(a)).toFixed(2)+' '+(r*Math.sin(a)).toFixed(2);
+function gear(n,m,spokes){const r=m*n/2,rr=r-1.2*m,ra=r+.95*m,p=TAU/n;let d='';
+  for(let i=0;i<n;i++){d+=(i?'L':'M')+P(rr,(i-.29)*p)+'L'+P(ra,(i-.13)*p)+'L'+P(ra,(i+.13)*p)+'L'+P(rr,(i+.29)*p)}d+='Z';
+  if(spokes){const ro=rr-3.2,ri=Math.max(4.5,r*.2),g=.16*Math.min(1,22/r)+.05;for(let k=0;k<spokes;k++){const a0=k*TAU/spokes+g,a1=(k+1)*TAU/spokes-g,gi=g*ro/ri*.55;
+    d+='M'+P(ro,a0)+'A'+ro+' '+ro+' 0 0 1 '+P(ro,a1)+'L'+P(ri,a1-gi)+'A'+ri+' '+ri+' 0 0 0 '+P(ri,a0+gi)+'Z'}}
+  return d}
+function escape(){const n=15,p=TAU/n;let d='';for(let i=0;i<n;i++){d+=(i?'L':'M')+P(16,i*p)+'L'+P(11.3,(i+.34)*p)+'L'+P(11.3,(i+.86)*p)}d+='Z';
+  for(let k=0;k<5;k++){const a0=k*TAU/5+.2,a1=(k+1)*TAU/5-.2;d+='M'+P(8.6,a0)+'A8.6 8.6 0 0 1 '+P(8.6,a1)+'L'+P(3.6,a1-.25)+'A3.6 3.6 0 0 0 '+P(3.6,a0+.25)+'Z'}return d}
+const M=1.6,rad=a=>a*Math.PI/180;
+const C={x:180,y:165},B={x:C.x+64*Math.cos(rad(215)),y:C.y+64*Math.sin(rad(215))};
+const T={x:C.x+70.4*Math.cos(rad(60)),y:C.y+70.4*Math.sin(rad(60))};
+const F={x:T.x+44.8*Math.cos(rad(150)),y:T.y+44.8*Math.sin(rad(150))};
+const E={x:F.x+32*Math.cos(rad(100)),y:F.y+32*Math.sin(rad(100))};
+const BAL={x:150,y:337},PV={x:161,y:306};
+const th=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
+function arbor(g,o,wheelD,cls,pin){const grp=el('g',{},g);el('path',{class:cls,d:wheelD},grp);if(pin)el('path',{class:'pin',d:gear(pin,M,0)},grp);el('circle',{class:'jewel',r:2.6},grp);return grp}
+const aB=arbor($('#gB'),B,gear(70,M,6),'wheel',0);
+const aR=el('g',{},$('#gR'));el('path',{class:'steel',d:gear(22,2.2,0)},aR);el('circle',{class:'jewel',r:3},aR);
+const aC=arbor($('#gC'),C,gear(80,M,5),'wheel',10);
+const aT=arbor($('#gT'),T,gear(48,M,5),'wheel',8);
+const aF=arbor($('#gF'),F,gear(32,M,4),'wheel',8);
+const aE=arbor($('#gE'),E,escape(),'steel',8);
+aF.appendChild($('#hS'));
+/* pallet fork */
+const aP=el('g',{},$('#gP'));
+(function(){const toE=th(PV,E),toB=th(PV,BAL);
+  const d='M'+P(3,toE+1.5)+'L'+P(15,toE+.5)+'L'+P(17.5,toE+.62)+'L'+P(17,toE+.38)+'L'+P(7,toE)+'L'+P(17,toE-.38)+'L'+P(17.5,toE-.62)+'L'+P(15,toE-.5)+'L'+P(3,toE-1.5)+'L'+P(19,toB-.07)+'L'+P(22,toB-.16)+'L'+P(19,toB)+'L'+P(22,toB+.16)+'L'+P(19,toB+.07)+'Z';
+  el('path',{class:'steel',d},aP);el('circle',{class:'jewel',r:2},aP)})();
+/* balance */
+const aBal=el('g',{},$('#gBal')),aSp=el('g',{},$('#gBal'));
+(function(){let d='M'+P(30,0)+'A30 30 0 1 1 '+P(30,Math.PI)+'A30 30 0 1 1 '+P(30,0)+'Z'+'M'+P(25.5,0)+'A25.5 25.5 0 1 0 '+P(25.5,Math.PI)+'A25.5 25.5 0 1 0 '+P(25.5,0)+'Z';
+  el('path',{class:'wheel',d},aBal);el('rect',{class:'wheel',x:-26,y:-2,width:52,height:4},aBal);
+  for(let i=0;i<8;i++)el('circle',{class:'pin',cx:(30*Math.cos(i*TAU/8+.39)).toFixed(2),cy:(30*Math.sin(i*TAU/8+.39)).toFixed(2),r:1.9},aBal);
+  let s='';for(let i=0;i<=220;i++){const a=i/220*TAU*5.5,r=3+a*.55;s+=(i?'L':'M')+P(r,a)}
+  el('path',{class:'spring',d:s},aSp);el('circle',{class:'jewel',r:2.4},aBal)})();
+/* decor */
+(function(){const g=$('#perl');let s=5;const r=()=>(s=(s*16807)%2147483647)/2147483647;
+  for(let y=44;y<380;y+=17)for(let x=14+((y/17)%2)*8.5;x<350;x+=17){if(Math.hypot(x-180,y-208)<160)el('circle',{class:'perl',cx:x,cy:y,r:8},g)}
+  const t=$('#ticks');for(let i=0;i<12;i++){const a=i*TAU/12-Math.PI/2,r1=i%3?82:79;el('line',{class:'tick',x1:C.x+r1*Math.cos(a),y1:C.y+r1*Math.sin(a),x2:C.x+86*Math.cos(a),y2:C.y+86*Math.sin(a)},t)}
+  const k=$('#kn');for(let i=0;i<9;i++)el('line',{class:'knurl',x1:353,x2:367,y1:189+i*4.9,y2:189+i*4.9},k)})();
+/* state */
+const RESERVE=120;let power=.55,phase=0,wt=0,disp=0,last=performance.now(),windAng=0,fork=1,soundOn=false,ac=null,buf=null,stopped=false;
+const real=()=>{const d=new Date();return d.getHours()*3600+d.getMinutes()*60+d.getSeconds()+d.getMilliseconds()/1000};
+wt=Math.round(real()*2)/2;disp=wt;
+const set=(g,o,a)=>g.setAttribute('transform','translate('+o.x.toFixed(2)+' '+o.y.toFixed(2)+') rotate('+(a*180/Math.PI).toFixed(2)+')');
+const hand=(h,a)=>h.setAttribute('transform','rotate('+(a*180/Math.PI).toFixed(2)+' 180 165)');
+const tCT=th(C,T),tTF=th(T,F),tFE=th(F,E),tCB=th(C,B);
+const fmt=s=>{s=((Math.floor(s)%86400)+86400)%86400;return [Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(v=>String(v).padStart(2,'0')).join(':')};
+function gap(s){s=Math.round(Math.abs(s));if(s<60)return s+' s';const m=Math.floor(s/60);if(m<60)return m+' min '+(s%60)+' s';return Math.floor(m/60)+' h '+(m%60)+' min'}
+const status=$('#status'),res=$('#res');let lastTxt='';
+function frame(now){
+  let dt=Math.min(3600,(now-last)/1000);last=now;
+  const ran=Math.min(dt,power*RESERVE);
+  if(ran>0){const p0=phase;phase+=ran*TAU;const beats=Math.floor(phase/Math.PI)-Math.floor(p0/Math.PI);if(beats>0){wt+=.5*beats;fork=(Math.floor(phase/Math.PI)%2)?-1:1;if(beats<4)tick()}power=Math.max(0,power-ran/RESERVE)}
+  stopped=power<=0;
+  disp+=(wt-disp)*Math.min(1,dt*28);if(Math.abs(wt-disp)>30)disp=wt;
+  const amp=Math.min(1,power*5),pc=TAU*disp/3600;
+  const pt=-10*pc+tCT*11+Math.PI/8,pf=-6*pt+tTF*7+Math.PI/8,pe=-4*pf+tFE*5+Math.PI/8,pb=-(10/70)*pc+tCB*(80/70)+Math.PI/70;
+  set(aC,C,pc);set(aT,T,pt);set(aF,F,pf);set(aE,E,pe);set(aB,B,pb);set(aR,B,windAng);
+  $('#hS').setAttribute('transform','rotate('+((disp%60)*6-pf*180/Math.PI).toFixed(2)+')');
+  hand($('#hM'),TAU*(disp%3600)/3600);hand($('#hH'),TAU*(disp%43200)/43200);
+  const ba=amp*4.4*Math.sin(phase);set(aBal,BAL,ba);set(aSp,BAL,ba*.35);aSp.firstChild.setAttribute('transform','scale('+(1+.12*amp*Math.sin(phase))+')');
+  set(aP,PV,fork*.16*(amp>0?1:0));
+  const behind=real()-wt,bb=((behind+43200)%86400+86400)%86400-43200;
+  const txt=stopped?'<b>Stopped at '+fmt(wt)+'.</b> The spring has run down'+(Math.abs(bb)>1.5?', and the watch is '+gap(bb)+(bb>0?' behind':' ahead'):'')+'. Wind it.'
+    :'<b>'+fmt(wt)+'</b> · '+(Math.abs(bb)>1.5?gap(bb)+(bb>0?' behind your time':' ahead of your time'):'keeping your time')+' · about '+Math.ceil(power*RESERVE)+' s of spring left';
+  if(txt!==lastTxt){status.innerHTML=txt;lastTxt=txt}
+  res.style.width=(power*100).toFixed(1)+'%';
+  requestAnimationFrame(frame)}
+function tick(){if(!soundOn||!ac)return;const s=ac.createBufferSource(),g=ac.createGain();s.buffer=buf;s.playbackRate.value=fork>0?1:1.18;g.gain.value=.25;s.connect(g).connect(ac.destination);s.start()}
+function wind(a){power=Math.min(1,power+a);windAng+=a*5;if(soundOn&&ac){const s=ac.createBufferSource(),g=ac.createGain();s.buffer=buf;s.playbackRate.value=.6;g.gain.value=.12;s.connect(g).connect(ac.destination);s.start()}}
+$('#wind').addEventListener('click',()=>{let n=0;const t=setInterval(()=>{wind(.028);if(++n>=5)clearInterval(t)},70)});
+$('#set').addEventListener('click',()=>{wt=Math.round(real()*2)/2;disp=wt});
+$('#snd').addEventListener('click',e=>{soundOn=!soundOn;e.currentTarget.setAttribute('aria-pressed',soundOn);
+  if(soundOn&&!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)();const n=Math.floor(ac.sampleRate*.02);buf=ac.createBuffer(1,n,ac.sampleRate);const d=buf.getChannelData(0);let lp=0;for(let i=0;i<n;i++){const w=Math.random()*2-1;lp+=(w-lp)*.5;d[i]=(w-lp)*Math.pow(1-i/n,4)}}catch(_){soundOn=false}}
+  if(ac&&ac.state==='suspended')ac.resume()});
+/* crown drag */
+const crown=$('#crown'),svg=$('#w');let dragY=null,acc=0;
+crown.addEventListener('pointerdown',e=>{dragY=e.clientY;crown.setPointerCapture(e.pointerId);e.preventDefault()});
+crown.addEventListener('pointermove',e=>{if(dragY===null)return;const dy=Math.abs(e.clientY-dragY);dragY=e.clientY;acc+=dy;$('#kn').setAttribute('transform','translate(0 '+((acc*.4)%4.9-2.4).toFixed(2)+')');while(acc>9){acc-=9;wind(.018)}});
+const end=()=>{dragY=null};crown.addEventListener('pointerup',end);crown.addEventListener('pointercancel',end);
+requestAnimationFrame(frame);
+window.__mv={get s(){return{power,wt,stopped,txt:status.textContent}},drain(){power=.004}};
+})();
+</script>
