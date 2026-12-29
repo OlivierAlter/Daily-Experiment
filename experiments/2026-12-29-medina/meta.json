@@ -1,0 +1,9 @@
+{
+  "title": "Medina",
+  "date": "2026-12-29",
+  "medium": "Canvas raycaster, first person",
+  "summary": "Fez. Walk a generated labyrinth of tiled alleys in first person and find the fountain hidden somewhere inside.",
+  "note": "Hold to walk and drag to turn, or use the arrow keys.",
+  "author": "Olivier",
+  "source": "https://claude.ai/artifact/7ojoBRiox9RfRi42Yxcxan"
+}

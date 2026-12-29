@@ -1,0 +1,128 @@
+<title>Medina</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root{--bg:#f1e6d3;--ink:#2a2018;--soft:rgba(42,32,24,.66);--line:rgba(42,32,24,.22);--chip:#fbf5ea;--accent:#1f7a8c}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0d0b10;--ink:#efe6d6;--soft:rgba(239,230,214,.66);--line:rgba(239,230,214,.22);--chip:#1a1620;--accent:#58c4d6}}
+:root[data-theme="dark"]{--bg:#0d0b10;--ink:#efe6d6;--soft:rgba(239,230,214,.66);--line:rgba(239,230,214,.22);--chip:#1a1620;--accent:#58c4d6}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--ink);font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;-webkit-text-size-adjust:100%}
+main{max-width:940px;margin:0 auto;padding:clamp(14px,3vh,30px) max(12px,env(safe-area-inset-right)) 24px max(12px,env(safe-area-inset-left))}
+h1{margin:0;font-weight:500;font-size:clamp(32px,7vw,54px);line-height:1;letter-spacing:-.01em}
+.sub{margin:.45em 0 12px;font-size:clamp(14px,1.9vw,16.5px);color:var(--soft);line-height:1.45;max-width:54ch}
+.view{position:relative;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#000}
+canvas{display:block;width:100%;aspect-ratio:16/9;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
+@media (max-width:600px){canvas{aspect-ratio:1/1.08}}
+#hint{position:absolute;left:0;right:0;bottom:10px;text-align:center;font:12px "Avenir Next","Gill Sans",system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.8);pointer-events:none;transition:opacity .6s;padding:0 10px}
+#found{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;font-size:clamp(20px,4.4vw,34px);font-style:italic;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.8);background:rgba(10,40,60,.35);opacity:0;pointer-events:none;transition:opacity .6s}
+#found.on{opacity:1}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+#status{flex:1 1 220px;font-size:clamp(15px,2vw,17.5px);line-height:1.4;min-height:1.4em}
+button{font:inherit;font-size:14px;color:var(--ink);background:var(--chip);border:1px solid var(--line);border-radius:999px;padding:9px 14px;cursor:pointer}
+button:focus-visible,canvas:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pad{display:none;gap:8px}
+@media (pointer:coarse){.pad{display:flex}}
+.pad button{width:52px;height:44px;padding:0;font-size:18px;touch-action:none;-webkit-user-select:none;user-select:none}
+</style>
+<main>
+  <h1>Medina</h1>
+  <p class="sub">Fez. The old city is a labyrinth with no straight street, and somewhere inside it there is a fountain. Listen for how near it is.</p>
+  <div class="view"><canvas id="c" tabindex="0" aria-label="First-person view of narrow walled alleys. Use arrow keys to walk and turn."></canvas><div id="hint">Hold to walk · drag to turn</div><div id="found"></div></div>
+  <div class="bar"><div id="status" aria-live="polite"></div><div class="pad"><button type="button" data-k="l" aria-label="Turn left">↺</button><button type="button" data-k="f" aria-label="Walk">↑</button><button type="button" data-k="r" aria-label="Turn right">↻</button></div><button type="button" id="new">Another medina</button></div>
+</main>
+<script>
+(()=>{
+const cv=document.getElementById('c'),cx=cv.getContext('2d',{alpha:false}),status=document.getElementById('status'),hint=document.getElementById('hint'),foundEl=document.getElementById('found');
+const N=19;let map,hsh,px,py,pa,fx,fy,dist=null,W=320,H=180,zb=new Float32Array(320),auto=true,found=0,lastD=-1,pause=0,seed=(Date.now()%100000)|1,path=[];
+const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const dark=()=>{const t=document.documentElement.getAttribute('data-theme');return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches};
+function gen(){
+  map=Array.from({length:N},()=>new Uint8Array(N).fill(1));hsh=Array.from({length:N},()=>Float32Array.from({length:N},()=>rnd()));
+  const st=[[1,1]];map[1][1]=0;
+  while(st.length){const [x,y]=st[st.length-1],o=[[2,0],[-2,0],[0,2],[0,-2]].filter(([dx,dy])=>{const nx=x+dx,ny=y+dy;return nx>0&&ny>0&&nx<N-1&&ny<N-1&&map[ny][nx]===1});
+    if(!o.length){st.pop();continue}const [dx,dy]=o[Math.floor(rnd()*o.length)];map[y+dy/2][x+dx/2]=0;map[y+dy][x+dx]=0;st.push([x+dx,y+dy])}
+  for(let i=0;i<22;i++){const x=1+Math.floor(rnd()*(N-2)),y=1+Math.floor(rnd()*(N-2));if(map[y][x]===1&&((map[y][x-1]===0&&map[y][x+1]===0&&map[y-1][x]&&map[y+1][x])||(map[y-1][x]===0&&map[y+1][x]===0&&map[y][x-1]&&map[y][x+1])))map[y][x]=0}
+  const d=bfs(1,1);let best=[1,1],bd=0,c=[];for(let y=1;y<N-1;y+=2)for(let x=1;x<N-1;x+=2)if(d[y][x]>bd){bd=d[y][x]}
+  for(let y=3;y<N-3;y+=2)for(let x=3;x<N-3;x+=2)if(d[y][x]>bd*.6)c.push([x,y]);
+  best=c.length?c[Math.floor(rnd()*c.length)]:[N-2,N-2];fx=best[0]+.5;fy=best[1]+.5;
+  for(let y=best[1]-1;y<=best[1]+1;y++)for(let x=best[0]-1;x<=best[0]+1;x++)map[y][x]=0;
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(map[y][x]){const h=hsh[y][x];map[y][x]=h<.2?2:h<.3?3:1}
+  px=1.5;py=1.5;pa=map[1][2]===0?0:Math.PI/2;dist=bfs(Math.floor(fx),Math.floor(fy));lastD=-1;path=[];
+}
+function bfs(sx,sy){const d=Array.from({length:N},()=>new Int16Array(N).fill(-1));d[sy][sx]=0;const q=[[sx,sy]];
+  for(let i=0;i<q.length;i++){const [x,y]=q[i];for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(map[ny][nx]===0&&d[ny][nx]<0){d[ny][nx]=d[y][x]+1;q.push([nx,ny])}}}return d}
+function size(){const cw=cv.clientWidth,chh=cv.clientHeight;W=Math.max(160,Math.min(440,Math.round(cw*.62)));H=Math.round(W*chh/cw);cv.width=W;cv.height=H;zb=new Float32Array(W)}
+const PL=[[226,180,122],[216,152,112],[236,224,202],[204,164,132],[222,196,150]],DOOR=[[38,92,128],[120,60,34],[34,110,84],[150,40,44]],TILE=[[24,120,140],[240,236,220],[20,70,130],[232,180,60]];
+function draw(t){
+  const dk=dark(),k=dk?.5:.11,amb=dk?.55:1;
+  const g=cx.createLinearGradient(0,0,0,H/2);if(dk){g.addColorStop(0,'#05071a');g.addColorStop(1,'#2b2140')}else{g.addColorStop(0,'#5fa8e4');g.addColorStop(1,'#f0dcb8')}
+  cx.fillStyle=g;cx.fillRect(0,0,W,H/2);
+  if(dk){cx.fillStyle='#fff';for(let i=0;i<50;i++){const sx=(((i*97.3+pa*-W*.9)%(W*2))+W*2)%(W*2),sy=(i*53.7)%(H*.42);if(sx<W)cx.fillRect(sx|0,sy|0,1,1)}}
+  const g2=cx.createLinearGradient(0,H/2,0,H);if(dk){g2.addColorStop(0,'#050403');g2.addColorStop(1,'#2a2018')}else{g2.addColorStop(0,'#6d5238');g2.addColorStop(1,'#c9a676')}
+  cx.fillStyle=g2;cx.fillRect(0,H/2,W,H/2);
+  const dx=Math.cos(pa),dy=Math.sin(pa),plx=-dy*.7,ply=dx*.7;
+  for(let x=0;x<W;x++){const cam=2*x/W-1,rx=dx+plx*cam,ry=dy+ply*cam;let mx=Math.floor(px),my=Math.floor(py);
+    const ddx=Math.abs(1/rx),ddy=Math.abs(1/ry);let sx,sy,sdx,sdy,side=0;
+    if(rx<0){sx=-1;sdx=(px-mx)*ddx}else{sx=1;sdx=(mx+1-px)*ddx}
+    if(ry<0){sy=-1;sdy=(py-my)*ddy}else{sy=1;sdy=(my+1-py)*ddy}
+    let ty=0,n=0;while(n++<64){if(sdx<sdy){sdx+=ddx;mx+=sx;side=0}else{sdy+=ddy;my+=sy;side=1}if(mx<0||my<0||mx>=N||my>=N){ty=1;break}ty=map[my][mx];if(ty)break}
+    const pd=Math.max(.02,side===0?sdx-ddx:sdy-ddy);zb[x]=pd;
+    let u=side===0?py+pd*ry:px+pd*rx;u-=Math.floor(u);
+    const hh=H/pd*1.25,y0=H/2-hh*.62,f=amb/(1+pd*k)*(side?0.82:1),hs=(mx>=0&&my>=0&&mx<N&&my<N)?hsh[my][mx]:.5;
+    const p=PL[Math.floor(hs*977)%5],wr=dk?1.08:1,wb=dk?.8:1;
+    const col=(c,m)=>'rgb('+(c[0]*f*m*wr|0)+','+(c[1]*f*m|0)+','+(c[2]*f*m*wb|0)+')';
+    cx.fillStyle=col(p,1);cx.fillRect(x,y0,1,hh*.62+1);
+    const tl=ty===3?TILE[(Math.floor(u*10)+Math.floor(hs*40))%4]:TILE[Math.floor(u*6)%2?1:(Math.floor(hs*31)%2?0:2)];
+    cx.fillStyle=col(tl,1);cx.fillRect(x,y0+hh*(ty===3?.3:.62),1,hh*(ty===3?.52:.2)+1);
+    cx.fillStyle=col(p,.62);cx.fillRect(x,y0+hh*.82,1,hh*.18+1);
+    if(ty===2){const a=Math.abs(u-.5);if(a<.2){const top=.36+Math.pow(a/.2,2.2)*.16;cx.fillStyle=col(DOOR[Math.floor(hs*613)%4],(a>.17||a<.012)?.55:1);cx.fillRect(x,y0+hh*top,1,hh*(1-top)+1)}
+      else if(a<.23){cx.fillStyle=col(TILE[1],.9);cx.fillRect(x,y0+hh*.4,1,hh*.6+1)}}
+    else if(ty===1&&hs>.55){const a=Math.abs(u-.5);if(a<.09){cx.fillStyle=dk&&hs>.8?'rgb(255,190,90)':col([40,30,24],1);cx.fillRect(x,y0+hh*.14,1,hh*.16)}}
+  }
+  /* fountain */
+  const sxr=fx-px,syr=fy-py,inv=1/(plx*dy-dx*ply),tx=inv*(dy*sxr-dx*syr),tz=inv*(-ply*sxr+plx*syr);
+  if(tz>.15){const sc=H/tz*1.25,cxs=W/2*(1+tx/tz),half=sc*.42,base=H/2+sc*.38,f=amb/(1+tz*k*.6);
+    for(let x=Math.max(0,Math.floor(cxs-half));x<Math.min(W,cxs+half);x++){if(zb[x]<tz)continue;const u=(x-(cxs-half))/(half*2),a=Math.abs(u-.5);
+      const c=TILE[Math.floor(u*12)%2?0:2];cx.fillStyle='rgb('+(c[0]*f|0)+','+(c[1]*f|0)+','+(c[2]*f|0)+')';cx.fillRect(x,base-sc*.2,1,sc*.2);
+      cx.fillStyle='rgb('+(236*f|0)+','+(228*f|0)+','+(206*f|0)+')';cx.fillRect(x,base-sc*.225,1,Math.max(1,sc*.03));
+      if(a<.07){cx.fillRect(x,base-sc*.52,1,sc*.32)}
+      if(a<.3){const v=Math.pow(a/.3,2),sh=.7+.3*Math.sin(t/90+u*40);cx.fillStyle='rgba('+(190*sh|0)+','+(235*sh|0)+',255,'+(.85*Math.min(1,f*1.4))+')';cx.fillRect(x,base-sc*.56+v*sc*.34,1,Math.max(1,sc*.035))}}
+  }
+}
+/* movement */
+const keys={};let touchWalk=false,turnAcc=0,dragX=null,downT=0;
+function move(dt){
+  let turn=0,fwd=0;
+  if(auto){ // wander
+    const cxl=Math.floor(px),cyl=Math.floor(py);
+    if(!path.length){let tx,ty,n=0;do{tx=1+2*Math.floor(rnd()*((N-1)/2));ty=1+2*Math.floor(rnd()*((N-1)/2))}while(n++<20&&(Math.abs(tx+.5-fx)<3&&Math.abs(ty+.5-fy)<3));
+      const d=bfs(tx,ty);let x=cxl,y=cyl;if(d[y][x]>0){while(d[y][x]>0){for(const [ax,ay] of [[1,0],[-1,0],[0,1],[0,-1]]){if(d[y+ay][x+ax]===d[y][x]-1){x+=ax;y+=ay;break}}path.push([x+.5,y+.5])}}}
+    if(path.length){const [tx,ty]=path[0];const want=Math.atan2(ty-py,tx-px);let da=((want-pa+Math.PI*3)%(Math.PI*2))-Math.PI;
+      turn=Math.max(-1,Math.min(1,da*3));if(Math.abs(da)<.5)fwd=.75;if(Math.hypot(tx-px,ty-py)<.18)path.shift()}
+  }else{
+    if(keys.ArrowLeft||keys.a||keys.l)turn-=1;if(keys.ArrowRight||keys.d||keys.r)turn+=1;if(keys.ArrowUp||keys.w||keys.f||touchWalk)fwd+=1;if(keys.ArrowDown||keys.s)fwd-=.7;
+  }
+  pa+=turn*2.3*dt+turnAcc;turnAcc=0;
+  const sp=2.1*fwd*dt,nx=px+Math.cos(pa)*sp,ny=py+Math.sin(pa)*sp,r=.22;
+  const free=(x,y)=>!map[Math.floor(y-r)][Math.floor(x-r)]&&!map[Math.floor(y-r)][Math.floor(x+r)]&&!map[Math.floor(y+r)][Math.floor(x-r)]&&!map[Math.floor(y+r)][Math.floor(x+r)];
+  if(free(nx,py))px=nx;if(free(px,ny))py=ny;
+  const d=dist[Math.floor(py)][Math.floor(px)];
+  if(d!==lastD){const warmer=lastD<0?'':d<lastD?' The water is getting louder.':' The water is fading.';lastD=d;
+    status.textContent=auto?'Someone is wandering, lost. Touch the alley to take over.':d<=1?'You can hear it just around the corner.':'The fountain is about '+d+' paces away.'+warmer}
+  if(!auto&&Math.hypot(fx-px,fy-py)<.95&&!pause){found++;pause=1;foundEl.textContent=found===1?'The fountain. You are no longer lost.':'The fountain again. '+found+' medinas crossed.';foundEl.classList.add('on');
+    setTimeout(()=>{gen();foundEl.classList.remove('on');pause=0},3000)}
+}
+function user(){if(auto){auto=false;lastD=-1;hint.style.opacity=0;path=[]}}
+addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','a','d','w','s'].includes(e.key)){keys[e.key]=1;user();if(e.key.startsWith('Arrow'))e.preventDefault()}});
+addEventListener('keyup',e=>{keys[e.key]=0});
+cv.addEventListener('pointerdown',e=>{user();dragX=e.clientX;downT=performance.now();touchWalk=true;cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing'});
+cv.addEventListener('pointermove',e=>{if(dragX===null)return;turnAcc+=(e.clientX-dragX)/cv.clientWidth*2.6;dragX=e.clientX});
+const up=()=>{dragX=null;touchWalk=false;cv.style.cursor='grab'};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+document.querySelectorAll('[data-k]').forEach(b=>{const k=b.dataset.k;b.addEventListener('pointerdown',e=>{e.preventDefault();user();keys[k]=1});['pointerup','pointercancel','pointerleave'].forEach(n=>b.addEventListener(n,()=>{keys[k]=0}))});
+document.getElementById('new').addEventListener('click',()=>{gen();if(auto)path=[]});
+let last=0;function frame(t){const dt=Math.min(.05,(t-last)/1000||.016);last=t;if(!pause)move(dt);draw(t);requestAnimationFrame(frame)}
+let rz=0;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(size,200)});
+gen();size();requestAnimationFrame(frame);
+window.__md={get s(){return{px,py,pa,auto,found,d:dist[Math.floor(py)][Math.floor(px)],txt:status.textContent}},tp(){const c=[[1,0],[-1,0],[0,1],[0,-1]];px=fx+1.3;py=fy;pa=Math.PI},W:()=>W};
+})();
+</script>
