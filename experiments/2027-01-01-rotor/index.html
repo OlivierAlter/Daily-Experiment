@@ -1,0 +1,111 @@
+<title>Rotor</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root{--bg:#ece7dc;--panel:#dcd5c6;--ink:#1d1b18;--soft:rgba(29,27,24,.62);--line:rgba(29,27,24,.22);--wire:rgba(29,27,24,.13);--key:#f7f3ea;--fwd:#c2410c;--back:#0f766e;--lamp:#f59e0b}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#141311;--panel:#1f1d1a;--ink:#efe9dc;--soft:rgba(239,233,220,.62);--line:rgba(239,233,220,.2);--wire:rgba(239,233,220,.1);--key:#2a2723;--fwd:#fb923c;--back:#2dd4bf;--lamp:#fbbf24}}
+:root[data-theme="dark"]{--bg:#141311;--panel:#1f1d1a;--ink:#efe9dc;--soft:rgba(239,233,220,.62);--line:rgba(239,233,220,.2);--wire:rgba(239,233,220,.1);--key:#2a2723;--fwd:#fb923c;--back:#2dd4bf;--lamp:#fbbf24}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;-webkit-tap-highlight-color:transparent}
+main{max-width:600px;margin:0 auto;padding:16px max(14px,env(safe-area-inset-left)) 28px}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+h1{margin:0;font-size:30px;letter-spacing:.14em;text-transform:uppercase;font-weight:700}
+header p{margin:0;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--soft);text-align:right;line-height:1.5}
+.rot{display:flex;align-items:center;gap:10px;margin:14px 0 8px;flex-wrap:wrap}
+.rot>span{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--soft)}
+.win{display:flex;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.win b{width:30px;text-align:center;font-size:20px}
+.win button{border:0;background:none;color:var(--ink);font:inherit;font-size:13px;width:30px;height:38px;cursor:pointer}
+.act{margin-left:auto;display:flex;gap:8px}
+.act button{font:inherit;font-size:12px;letter-spacing:.06em;color:var(--ink);background:var(--key);border:1px solid var(--line);border-radius:8px;padding:10px 12px;cursor:pointer}
+.act button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible{outline:2px solid var(--fwd);outline-offset:2px}
+svg{display:block;width:100%;height:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.box{fill:none;stroke:var(--line)}
+.w{fill:none;stroke:var(--wire);stroke-width:.5}
+.p{fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#pf{stroke:var(--fwd)}#pb{stroke:var(--back)}
+svg text{font-size:6px;fill:var(--soft);text-anchor:middle;dominant-baseline:central;font-family:inherit}
+svg text.lab{font-size:5.5px;letter-spacing:.12em}
+svg text.k{fill:var(--fwd);font-weight:700}svg text.l{fill:var(--back);font-weight:700}
+.board{display:grid;gap:6px;margin-top:12px;justify-items:center}
+.row{display:flex;gap:6px;justify-content:center;width:100%}
+.lamps span{width:9%;max-width:44px;aspect-ratio:1;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;font-size:13px;color:var(--soft);transition:background .5s,color .5s,box-shadow .5s}
+.lamps span.on{background:var(--lamp);color:#1d1b18;border-color:var(--lamp);box-shadow:0 0 18px var(--lamp);transition:none}
+.keys button{width:9.4%;max-width:48px;height:44px;border-radius:50%/46%;border:1px solid var(--line);background:var(--key);color:var(--ink);font:inherit;font-size:15px;cursor:pointer;padding:0;touch-action:manipulation}
+.keys button.dn{background:var(--fwd);color:var(--bg);transform:translateY(2px)}
+.tape{margin-top:14px;border-top:1px dashed var(--line);padding-top:10px;font-size:14px;line-height:1.7;min-height:64px}
+.tape div{display:flex;gap:10px;white-space:nowrap;overflow:hidden}
+.tape i{font-style:normal;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--soft);width:34px;flex:none;padding-top:3px}
+.tape span{flex:1;overflow:hidden;direction:rtl;text-align:left;letter-spacing:.08em}
+.tape span bdi{direction:ltr;unicode-bidi:bidi-override}
+#out{color:var(--back)}
+.hint{margin:10px 0 0;font-size:11.5px;line-height:1.6;color:var(--soft);font-family:Georgia,serif;font-style:italic}
+</style>
+<main>
+  <header><h1>Rotor</h1><p>Bletchley<br>three wheels, one mirror</p></header>
+  <div class="rot"><span>Start</span><div id="wins" style="display:flex;gap:6px"></div>
+    <div class="act"><button id="dec" class="pri">Feed it back</button><button id="rst">Reset</button></div></div>
+  <svg id="sv" viewBox="0 0 400 206" role="img" aria-label="Wiring of three rotors and a reflector, with the current letter's path highlighted"></svg>
+  <div class="board lamps" id="lamps" aria-hidden="true"></div>
+  <div class="board keys" id="keys"></div>
+  <div class="tape" aria-live="polite"><div><i>In</i><span><bdi id="in"></bdi></span></div><div><i>Out</i><span><bdi id="out"></bdi></span></div></div>
+  <p class="hint" id="hint">Each key sends a current through three wheels, off a mirror and back to a lamp, then the wheels turn. Type anything, then feed the cipher back from the same start: the machine undoes itself.</p>
+</main>
+<script>
+(()=>{
+const A='ABCDEFGHIJKLMNOPQRSTUVWXYZ',ix=c=>A.indexOf(c),$=s=>document.querySelector(s);
+const ROT=['EKMFLGDQVZNTOWYHXUSPAIBRCJ','AJDKSIRUXBLHWTMCQGZNPYFVOE','BDFHJLCPRTXVZNYEIWGAKMUSQO'].map(s=>[...s].map(ix));
+const INV=ROT.map(m=>{const v=[];m.forEach((o,i)=>v[o]=i);return v});
+const NOTCH=[16,4,21],REF=[...'YRUHQSLDPXNGOKMIEBFZCWVJAT'].map(ix);
+let start=[0,0,0],pos=[0,0,0],tin='',tout='',demo=true,timer=0,lampT=0;
+const thru=(m,p,c)=>(m[(c+p)%26]-p+26)%26;
+function step(){if(pos[1]===NOTCH[1]){pos[0]=(pos[0]+1)%26;pos[1]=(pos[1]+1)%26}else if(pos[2]===NOTCH[2])pos[1]=(pos[1]+1)%26;pos[2]=(pos[2]+1)%26}
+function enc(c){const p=[c];for(let r=2;r>=0;r--)p.push(c=thru(ROT[r],pos[r],c));p.push(c=REF[c]);for(let r=0;r<3;r++)p.push(c=thru(INV[r],pos[r],c));return p}
+/* diagram */
+const sv=$('#sv'),NS='http://www.w3.org/2000/svg',y=i=>14+i*7,BX=[[92,150],[182,240],[272,330]],RX=[22,60],KX=366;
+const el=(n,a,t)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(t!=null)e.textContent=t;sv.appendChild(e);return e};
+el('rect',{class:'box',x:RX[0],y:9,width:RX[1]-RX[0],height:186,rx:4});
+BX.forEach(b=>el('rect',{class:'box',x:b[0],y:9,width:b[1]-b[0],height:186,rx:4}));
+let rd='';const seen={};REF.forEach((o,i)=>{if(seen[i])return;seen[o]=1;const d=8+Math.abs(o-i)*1.1;rd+=`M${RX[1]} ${y(i)}C${RX[1]-d} ${y(i)} ${RX[1]-d} ${y(o)} ${RX[1]} ${y(o)}`});
+el('path',{class:'w',d:rd});
+const wp=BX.map(()=>el('path',{class:'w'})),wl=BX.map((b,i)=>el('text',{class:'lab',x:(b[0]+b[1])/2,y:201}));
+el('text',{class:'lab',x:(RX[0]+RX[1])/2,y:201},'MIRROR');
+const lt=[...A].map((c,i)=>el('text',{x:KX,y:y(i)},c));
+const pf=el('path',{class:'p',id:'pf'}),pb=el('path',{class:'p',id:'pb'});
+function wires(){BX.forEach((b,r)=>{let d='';for(let i=0;i<26;i++)d+=`M${b[1]} ${y(i)}L${b[0]} ${y(thru(ROT[r],pos[r],i))}`;wp[r].setAttribute('d',d);wl[r].textContent=A[pos[r]]})}
+function path(p){
+  if(!p){pf.setAttribute('d','');pb.setAttribute('d','');lt.forEach(t=>t.removeAttribute('class'));return}
+  let d=`M${KX-8} ${y(p[0])}`;for(let r=2,k=0;r>=0;r--,k++)d+=`L${BX[r][1]} ${y(p[k])}L${BX[r][0]} ${y(p[k+1])}`;d+=`L${RX[1]} ${y(p[3])}`;pf.setAttribute('d',d);
+  const dd=8+Math.abs(p[4]-p[3])*1.1;d=`M${RX[1]} ${y(p[3])}C${RX[1]-dd} ${y(p[3])} ${RX[1]-dd} ${y(p[4])} ${RX[1]} ${y(p[4])}`;
+  for(let r=0;r<3;r++)d+=`L${BX[r][0]} ${y(p[4+r])}L${BX[r][1]} ${y(p[5+r])}`;d+=`L${KX-8} ${y(p[7])}`;pb.setAttribute('d',d);
+  lt.forEach((t,i)=>t.setAttribute('class',i===p[0]?'k':i===p[7]?'l':''))}
+/* boards */
+const LAY=['QWERTZUIO','ASDFGHJK','PYXCVBNML'],lamp={},key={};
+LAY.forEach(row=>{const l=document.createElement('div'),k=document.createElement('div');l.className=k.className='row';
+  [...row].forEach(c=>{const s=document.createElement('span');s.textContent=c;l.appendChild(s);lamp[c]=s;
+    const b=document.createElement('button');b.textContent=c;b.setAttribute('aria-label',c);k.appendChild(b);key[c]=b;
+    b.addEventListener('pointerdown',e=>{e.preventDefault();user();press(c)})});
+  $('#lamps').appendChild(l);$('#keys').appendChild(k)});
+const grp=s=>s.replace(/(.{5})/g,'$1 ').trim();
+function show(){$('#in').textContent=grp(tin);$('#out').textContent=grp(tout);wins.forEach((w,i)=>w.textContent=A[start[i]])}
+function press(c){
+  step();wires();const p=enc(ix(c)),o=A[p[7]];path(p);tin+=c;tout+=o;show();
+  for(const k in lamp)lamp[k].classList.remove('on');lamp[o].classList.add('on');key[c].classList.add('dn');
+  clearTimeout(lampT);lampT=setTimeout(()=>{lamp[o].classList.remove('on')},900);setTimeout(()=>key[c].classList.remove('dn'),140);return o}
+function reset(keep){clearInterval(timer);pos=start.slice();if(!keep){tin='';tout=''}wires();path(null);show()}
+function feed(text,done){clearInterval(timer);let i=0;timer=setInterval(()=>{if(i>=text.length){clearInterval(timer);done&&done();return}press(text[i++])},demo?420:170)}
+function user(){if(demo){demo=false;clearTimeout(dT);reset()}else clearInterval(timer)}
+/* rotor windows */
+const wins=[];['Left','Middle','Right'].forEach((n,i)=>{const w=document.createElement('div');w.className='win';
+  const mk=(t,d)=>{const b=document.createElement('button');b.textContent=t;b.setAttribute('aria-label',n+' wheel '+(d>0?'forward':'back'));b.onclick=()=>{user();start[i]=(start[i]+d+26)%26;reset()};return b};
+  const v=document.createElement('b');wins.push(v);w.append(mk('−',-1),v,mk('+',1));$('#wins').appendChild(w)});
+$('#rst').onclick=()=>{user();reset()};
+$('#dec').onclick=()=>{user();if(!tout)return;const t=tout;reset();feed(t)};
+addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;const c=e.key.toUpperCase();if(c.length===1&&ix(c)>=0){e.preventDefault();user();press(c)}else if(e.key==='Backspace'||e.key==='Escape'){user();reset()}});
+/* demo */
+const MSG=['HAPPYNEWYEAR','BONNEANNEE','THEWHEELSTURN'];let mi=0,dT=0;
+function runDemo(){if(!demo)return;reset();const m=MSG[mi++%MSG.length];feed(m,()=>{if(!demo)return;dT=setTimeout(()=>{if(!demo)return;const t=tout;reset();feed(t,()=>{dT=setTimeout(runDemo,2600)})},1800)})}
+reset();runDemo();
+window.__rt={get s(){return{pos:pos.map(i=>A[i]).join(''),tin,tout,demo}},press,reset:()=>{user();reset()}};
+})();
+</script>
