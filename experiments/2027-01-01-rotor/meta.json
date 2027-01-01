@@ -1,0 +1,9 @@
+{
+  "title": "Rotor",
+  "date": "2027-01-01",
+  "medium": "SVG machine",
+  "summary": "A working three-wheel cipher machine, for Bletchley. Each key sends a current through three rotors and a mirror to a lamp while the wiring diagram traces its path, and feeding the cipher back from the same start decodes it.",
+  "note": "City of the day: Bletchley, where the wheels were out-thought.",
+  "author": "Olivier",
+  "source": "https://claude.ai/artifact/ARDNW5P5VuhMhtFE4LUEts"
+}
