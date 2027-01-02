@@ -1,0 +1,97 @@
+<title>Karesansui</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root{--sand:#d9d1bd;--sh:rgba(92,78,52,.5);--hi:rgba(255,253,244,.75);--ink:#2a261d;--soft:rgba(42,38,29,.62);--line:rgba(42,38,29,.25);--field:rgba(240,235,222,.78);--stone:#5a5b57;--stone2:#8b8c86;--moss:#6f8450}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--sand:#2b2d34;--sh:rgba(0,0,0,.55);--hi:rgba(160,172,200,.32);--ink:#e9e6dc;--soft:rgba(233,230,220,.62);--line:rgba(233,230,220,.24);--field:rgba(30,32,38,.75);--stone:#111215;--stone2:#3c3f48;--moss:#34432e}}
+:root[data-theme="dark"]{--sand:#2b2d34;--sh:rgba(0,0,0,.55);--hi:rgba(160,172,200,.32);--ink:#e9e6dc;--soft:rgba(233,230,220,.62);--line:rgba(233,230,220,.24);--field:rgba(30,32,38,.75);--stone:#111215;--stone2:#3c3f48;--moss:#34432e}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--sand);color:var(--ink);font-family:"Hiragino Mincho ProN","Yu Mincho",Georgia,serif;overflow:hidden}
+#stage{position:fixed;inset:0;background:var(--sand);-webkit-user-select:none;user-select:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#sand{touch-action:none;cursor:crosshair}
+#top,#grain{pointer-events:none}
+#grain{position:absolute;inset:0;opacity:.5;mix-blend-mode:multiply}
+.cap{position:absolute;left:max(16px,env(safe-area-inset-left));top:14px;pointer-events:none}
+.cap h1{margin:0;font-weight:400;font-size:clamp(24px,5vw,38px);letter-spacing:.06em}
+.cap p{margin:.35em 0 0;font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--soft);font-family:"Helvetica Neue",Arial,sans-serif}
+.bar{position:absolute;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));display:flex;gap:8px;font-family:"Helvetica Neue",Arial,sans-serif}
+button{font:inherit;font-size:13px;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:999px;padding:10px 14px;cursor:pointer;white-space:nowrap;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+button:focus-visible{outline:2px solid var(--moss);outline-offset:2px}
+#hint{position:absolute;left:0;right:0;text-align:center;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 52px);font-size:12px;letter-spacing:.06em;color:var(--soft);font-family:"Helvetica Neue",Arial,sans-serif;pointer-events:none;transition:opacity 1s}
+</style>
+<div id="stage">
+  <canvas id="sand" aria-label="A bed of sand with stones. Drag to rake it; drag a stone to move it."></canvas>
+  <div id="grain"></div>
+  <canvas id="top"></canvas>
+  <div class="cap"><h1>Karesansui</h1><p>Kyoto · a dry garden</p></div>
+  <div id="hint">Drag to rake · move a stone</div>
+  <div class="bar"><button id="smooth">Smooth</button><button id="auto">Rake for me</button><button id="tines">Wide rake</button></div>
+</div>
+<script>
+(()=>{
+const $=s=>document.querySelector(s),sc=$('#sand'),g=sc.getContext('2d'),tc=$('#top'),t=tc.getContext('2d');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let W=0,H=0,s=1,C={},tn=7,R=null,queue=[],cur=null,stones=[],drag=null,raking=false,strokes=0;
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function colors(){C={sand:css('--sand'),sh:css('--sh'),hi:css('--hi'),stone:css('--stone'),stone2:css('--stone2'),moss:css('--moss')}}
+const gap=()=>Math.max(5,Math.min(W,H)/s/95)*s;
+function clear(){g.fillStyle=C.sand;g.fillRect(0,0,W,H);R=null}
+function rakeTo(x,y){
+  if(!R){R={x,y,nx:null,ny:0};return}
+  const dx=x-R.x,dy=y-R.y,d=Math.hypot(dx,dy);if(d<3*s)return;
+  let nx=-dy/d,ny=dx/d;if(R.nx==null){R.nx=nx;R.ny=ny}
+  let mx=R.nx*.55+nx*.45,my=R.ny*.55+ny*.45;const m=Math.hypot(mx,my)||1;mx/=m;my/=m;
+  const G=gap(),h=tn*G/2;
+  g.fillStyle=C.sand;g.beginPath();g.moveTo(R.x+R.nx*h,R.y+R.ny*h);g.lineTo(x+mx*h,y+my*h);g.lineTo(x-mx*h,y-my*h);g.lineTo(R.x-R.nx*h,R.y-R.ny*h);g.fill();
+  g.lineCap='round';
+  for(let p=0;p<2;p++){g.strokeStyle=p?C.hi:C.sh;g.lineWidth=(p?1.1:1.7)*s;const o2=p?1.5*s:0;g.beginPath();
+    for(let k=0;k<tn;k++){const o=(k-(tn-1)/2)*G;g.moveTo(R.x+R.nx*o+o2,R.y+R.ny*o+o2);g.lineTo(x+mx*o+o2,y+my*o+o2)}g.stroke()}
+  R={x,y,nx:mx,ny:my}}
+/* stones */
+function mkStone(x,y,r,seed){const pts=[];let a=seed;const rnd=()=>(a=(a*9301+49297)%233280)/233280;const n=9;for(let i=0;i<n;i++)pts.push(.78+rnd()*.38);return{x,y,r,pts,sq:.72+rnd()*.2}}
+function drawStones(){t.clearRect(0,0,W,H);
+  for(const st of stones){const r=st.r*s,x=st.x*W,y=st.y*H,n=st.pts.length;
+    const P=i=>{const a=i/n*6.283,k=st.pts[(i+n)%n];return[x+Math.cos(a)*r*k,y+Math.sin(a)*r*k*st.sq]};
+    const shape=(ox,oy,z)=>{t.beginPath();for(let i=0;i<=n;i++){const [ax,ay]=P(i),[bx,by]=P(i+1),mx=(ax+bx)/2,my=(ay+by)/2;const X=x+(mx-x)*z+ox,Y=y+(my-y)*z+oy;if(!i)t.moveTo(X,Y);else{const [qx,qy]=P(i);t.quadraticCurveTo(x+(qx-x)*z+ox,y+(qy-y)*z+oy,X,Y)}}t.closePath()};
+    t.fillStyle=C.moss;t.globalAlpha=.85;shape(0,r*.08,1.22);t.fill();t.globalAlpha=1;
+    t.fillStyle='rgba(0,0,0,.28)';shape(r*.14,r*.16,1.04);t.fill();
+    const gr=t.createLinearGradient(x-r,y-r,x+r*.6,y+r);gr.addColorStop(0,C.stone2);gr.addColorStop(1,C.stone);t.fillStyle=gr;shape(0,0,1);t.fill();
+    t.fillStyle='rgba(255,255,255,.1)';shape(-r*.16,-r*.16,.55);t.fill()}}
+const hit=(px,py)=>stones.find(st=>Math.hypot(px-st.x*W,(py-st.y*H)/st.sq)<st.r*s*1.25);
+/* auto paths */
+const line=(x0,y0,x1,y1)=>{const n=Math.ceil(Math.hypot(x1-x0,y1-y0)/(5*s)),p=[];for(let i=0;i<=n;i++)p.push([x0+(x1-x0)*i/n,y0+(y1-y0)*i/n]);return p};
+function ring(st,k){const rr=st.r*s*1.28+tn*gap()*(k+.5),p=[],n=Math.ceil(rr*6.36/(5*s));for(let i=0;i<=n;i++){const a=i/n*6.36-1.2;p.push([st.x*W+Math.cos(a)*rr,st.y*H+Math.sin(a)*rr*st.sq])}return p}
+function plan(){queue=[];cur=null;const b=tn*gap(),wob=H*.012;
+  for(let y=b/2,i=0;y<H+b/2;y+=b,i++){const p=[],n=Math.ceil(W/(6*s));for(let j=-2;j<=n+2;j++){const x=j/n*W;p.push([x,y+Math.sin(x/W*6.283+i*.0)*wob])}queue.push(i%2?p.reverse():p)}
+  for(const st of stones)for(let k=1;k>=0;k--)queue.push(ring(st,k))}
+function advance(dt){let budget=(reduce?1e9:Math.max(W,H)*1.8)*dt;
+  while(budget>0){if(!cur){cur=queue.shift();if(!cur)return;R=null;cur.i=0}
+    const p=cur[cur.i++];if(!p){cur=null;continue}const px=R?R.x:p[0],py=R?R.y:p[1];rakeTo(p[0],p[1]);budget-=Math.hypot(p[0]-px,p[1]-py)+.5}}
+function frame(ts){const dt=Math.min(.05,(ts-frame.l)/1000||.016);frame.l=ts;if(!raking&&!drag)advance(dt);requestAnimationFrame(frame)}
+/* input */
+const pos=e=>{const b=sc.getBoundingClientRect();return[(e.clientX-b.left)*s,(e.clientY-b.top)*s]};
+sc.addEventListener('pointerdown',e=>{const [x,y]=pos(e);sc.setPointerCapture(e.pointerId);queue=[];cur=null;$('#hint').style.opacity=0;
+  const st=hit(x,y);if(st){drag={st,dx:x-st.x*W,dy:y-st.y*H};return}raking=true;R=null;rakeTo(x,y)});
+sc.addEventListener('pointermove',e=>{const [x,y]=pos(e);
+  if(drag){drag.st.x=Math.max(.06,Math.min(.94,(x-drag.dx)/W));drag.st.y=Math.max(.12,Math.min(.88,(y-drag.dy)/H));drawStones();return}
+  if(raking){for(const ev of(e.getCoalescedEvents?e.getCoalescedEvents():[e])){const [cx,cy]=pos(ev);rakeTo(cx,cy)}}});
+const up=()=>{if(drag){const st=drag.st;drag=null;queue=[ring(st,1),ring(st,0)];cur=null}if(raking){raking=false;strokes++}R=null};
+sc.addEventListener('pointerup',up);sc.addEventListener('pointercancel',up);
+$('#smooth').onclick=()=>{queue=[];cur=null;clear()};
+$('#auto').onclick=()=>{clear();plan()};
+$('#tines').onclick=e=>{tn=tn===7?13:tn===13?3:7;e.currentTarget.textContent=tn===7?'Wide rake':tn===13?'Fine rake':'Medium rake'};
+/* setup */
+function grain(){const c=document.createElement('canvas');c.width=c.height=160;const x=c.getContext('2d'),d=x.createImageData(160,160);for(let i=0;i<d.data.length;i+=4){const v=200+Math.random()*55;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=255}x.putImageData(d,0,0);$('#grain').style.backgroundImage='url('+c.toDataURL()+')'}
+function size(){s=Math.min(2,devicePixelRatio||1);W=Math.round(sc.clientWidth*s);H=Math.round(sc.clientHeight*s);sc.width=tc.width=W;sc.height=tc.height=H;const u=Math.min(W,H)/s;
+  const rs=[u*.085,u*.06,u*.042];stones.forEach((st,i)=>st.r=rs[i]);colors();clear();drawStones();plan()}
+const tall=innerHeight>innerWidth;
+stones=tall?[mkStone(.34,.36,1,7),mkStone(.68,.6,1,23),mkStone(.3,.74,1,51)]:[mkStone(.27,.45,1,7),mkStone(.62,.62,1,23),mkStone(.78,.32,1,51)];
+function retheme(){colors();clear();drawStones();plan()}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',retheme);
+new MutationObserver(retheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+let rz=0;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(size,250)});
+grain();size();requestAnimationFrame(frame);
+window.__ks={get s(){return{q:queue.length,cur:!!cur,strokes,tn,stones:stones.map(a=>[+a.x.toFixed(2),+a.y.toFixed(2)])}}};
+})();
+</script>
